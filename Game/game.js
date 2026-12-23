@@ -196,9 +196,8 @@ function sparks(p,c,n=8){
     fx.push({x:p.x,y:p.y,vx:v*Math.cos(a),vy:v*Math.sin(a),c,life:.34})
   }
 }
-function wave(p,r,c,attack=false){
-  const duration=attack?Math.min(.32,.92*player.interval):.16
-  fx.push({x:p.x,y:p.y,r,c,life:duration,duration,attack})
+function wave(p,r,c){
+  fx.push({x:p.x,y:p.y,r,c,life:.16,duration:.16})
 }
 function inRange(m,p){
   return Math.max(Math.abs(m.x-p.x),Math.abs(m.y-p.y))<=p.r+m.r
@@ -237,7 +236,7 @@ function pulse(){
   const zone=nova?{x:p.x,y:p.y,r:p.r*2}:p
   const damage=(p.damage+(p.moving>0?p.surge:0))*(Math.random()*100<p.crit?2:1)
   if(nova)shots=shots.filter(s=>Math.max(Math.abs(s.x-p.x),Math.abs(s.y-p.y))>zone.r)
-  wave(p,zone.r,nova?yellow:'#fff1cf',true)
+  fx.push({attack:true,x:p.x,y:p.y,start:p.r,r:zone.r,duration:.22,life:.22})
   beep(146,.08,'sine',.05)
   let from=null
   for(const m of foes)if(m.hp>0&&inRange(m,zone)){
@@ -346,15 +345,24 @@ function chargeRadius(p){
   const progress=clamp(1-pulseIn/p.interval,0,1)
   return bodySize+(p.r-bodySize)*progress
 }
+function chargeSquare(x,y,r){
+  rect(x-r,y-r,2*r,2*r,'#f3f5ff1c')
+  square(x,y,r,'#f3f5ff60',1.5)
+}
+function shockwave(f){
+  // Continue from the charged outline. Only the animation crosses the damage boundary.
+  const t=clamp(1-f.life/f.duration,0,1)
+  const radius=f.start+(f.r+10-f.start)*(1-(1-t)**3)
+  ctx.globalAlpha=1-t*t
+  chargeSquare(f.x,f.y,radius)
+}
 function field(){
   grid(age)
   ctx.save()
   if(data.shake&&shake)ctx.translate(Math.sin(age*92)*shake*14,Math.cos(age*99)*shake*14)
   const p=player
   // Use the attack clock directly so upgrades and pauses cannot desync the cue.
-  const radius=chargeRadius(p)
-  rect(p.x-radius,p.y-radius,2*radius,2*radius,'#f3f5ff1c')
-  square(p.x,p.y,radius,'#f3f5ff60',1.5)
+  chargeSquare(p.x,p.y,chargeRadius(p))
   for(const f of fx){
     ctx.globalAlpha=Math.min(1,f.life*4)
     if(f.line)poly(f.line,null,f.c,3)
@@ -381,20 +389,7 @@ function field(){
   }
   for(const s of shots){rect(s.x-4,s.y-4,8,8,red);rect(s.x-2,s.y-2,4,4,snow)}
   for(const o of blades())star(o.x,o.y,11,silver)
-  // Draw the bright leading edge above enemies so the firing instant stays clear.
-  for(const f of fx)if(f.attack){
-    const t=1-f.life/f.duration
-    // Briefly hold the completed perimeter behind the outgoing wave.
-    if(t<.16){
-      ctx.globalAlpha=(1-t/.16)*.45
-      square(f.x,f.y,p.r,snow,2)
-    }
-    const radius=bodySize+3+(f.r-bodySize-3)*(1-(1-t)**3)
-    ctx.globalAlpha=Math.min(1,(1-t)*2.2)
-    rect(f.x-radius,f.y-radius,2*radius,2*radius,'#fff4d51c')
-    square(f.x,f.y,radius,accent,6)
-    square(f.x,f.y,radius,f.c,3)
-  }
+  for(const f of fx)if(f.attack)shockwave(f)
   ctx.globalAlpha=1
   corners(p.x,p.y,p.r)
   for(const item of drops){

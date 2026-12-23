@@ -315,3 +315,19 @@ test('base pulses fire every 1.8 seconds and Speed cuts 0.1 seconds per rank',()
     assert.equal(run('player.interval'),(18-rank)/10)
   }
 })
+test('the shockwave continues the gray charge, overshoots visually and fades in 220 ms',()=>{
+  const run=setup()
+  run(`const ctx={globalAlpha:1}, frames=[]
+    function rect(){}
+    function square(x,y,r,color){frames.push({r,color,alpha:ctx.globalAlpha})}
+    launch();foes=[];pulse();let waveFx=fx[0]
+    chargeSquare(0,0,player.r)
+    for(const t of [0,.5,1]){waveFx.life=waveFx.duration*(1-t);shockwave(waveFx)}`)
+  assert.equal(run('waveFx.duration'),.22)
+  assert.equal(run('frames[1].r'),32)
+  assert.ok(run('frames.every(f=>f.color===frames[0].color)'))
+  assert.ok(run('frames[2].r>32&&frames[2].r<42&&frames[2].alpha<1'))
+  assert.equal(run('frames[3].r'),42)
+  assert.equal(run('frames[3].alpha'),0)
+  assert.equal(run('player.r'),32)
+})
