@@ -40,6 +40,7 @@ function setupDisplay(){
       vec2 d=uv*2.-1.;
       vec2 q=uv+crt*.014*d*d.yx*d.yx;
       vec3 c=texture2D(frame,q).rgb;
+      if(any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.))))c=vec3(.035,.051,.071);
       float scan=.95+.05*cos(q.y*rows*3.141593);
       float edge=1.-.115*dot(d,d);
       gl_FragColor=vec4(c*mix(1.,scan*edge,crt),1.);
@@ -68,7 +69,7 @@ function point(e,crt){
   if(gl&&crt){x+=.014*a*b*b;y+=.014*b*a*a}
   return {x:x*W,y:y*H}
 }
-const ink='#0b0822',ice='#72ffef',snow='#fffbff',pink='#ff518d',gold='#ffcd66',violet='#a68aff',muted='#b6acd9'
+const ink='#090d12',ice='#79ffcd',snow='#f0f6ee',pink='#ff586c',gold='#ffcd66',violet='#aa94ff',muted='#97a8b0'
 function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
 function poly(points,c,stroke,width=1){
   ctx.beginPath();ctx.moveTo(points[0],points[1])
@@ -117,77 +118,47 @@ function sprite(rows,x,y,s,palette){
     if(palette[ch])rect(Math.round(x+(i-row.length/2)*s),Math.round(y+(j-rows.length/2)*s),s,s,palette[ch])
   }))
 }
-const shipArt=[
-'.......w.......','......wcw......','......wcw......','.....wcccw.....',
-'.....wdddw.....','....wdbbbdw....','..w.wdbpbdw.w..','..wwcdbbbdcww..',
-'.wwcccvvvcccww.','.wccvwwwwwvccw.','wcvvddcccddvvcw','cvd..vdddv..dvc','v....c...c....v']
-function ship(x,y,s,t){
-  halo(x,y,16*s,'#287aff66')
-  for(let dir of [-1,1]){
-    let a=x+dir*s*2
-    rect(a-s,y+6*s,2*s,(3+Math.sin(t*37))*s,'#7557ff')
-    rect(a-s/2,y+6*s,s,(2+Math.sin(t*24))*s,ice)
-  }
-  sprite(shipArt,x,y,s,{w:snow,c:ice,d:'#332583',b:'#13132c',v:'#8184ff',p:pink})
+const stars=Array.from({length:100},(_,i)=>[(i*379.71)%390,(i*.618)%1,1+i%3])
+function grid(t){
+  rect(0,0,W,H,ink)
+  for(let i=-10;i<=10;i++)for(let y=(t*3)%20;y<H;y+=20)
+    rect($+i*20,Math.floor(y),2,2,'#192126')
+  for(const [x,f,r] of stars)
+    rect(Math.floor(x),Math.floor((f*H+t*r*4)%H),r,r,'#6c8d9445')
+}
+function block(x,y,s){
+  x=Math.round(x);y=Math.round(y)
+  halo(x,y,4*s,'#4cffbd36')
+  rect(x-s,y-s,s*2,s*2,ice)
+  rect(x-s,y-s,s*2,s/3,'#defff2')
+  rect(x-s,y+s*.66,s*2,s/3,'#32b595')
 }
 function gem(x,y,s=2){
   sprite(['..aaa..','.abbba.','abwwwba','abbbbba','.abbba.','..aaa..'],x,y,s,{a:'#f58254',b:gold,w:snow})
 }
-const stars=Array.from({length:114},(_,i)=>[(i*379.71)%390,(i*.618)%1,1+i%3])
-function sky(t){
-  rect(0,0,W,H,ink)
-  const y=H*.429
-  halo(195,y,342,'#592095')
-  halo(195,y,182,'#e42c8277')
-  for(const [x,f,r] of stars){
-    let a=f*H
-    if(a>y||a<10)continue
-    ctx.globalAlpha=.68+.32*Math.sin(x+t*2)
-    if(r===3&&x%5<1)star(x,a,5,snow)
-    else rect(x,a,r*.7,r*.7,r===1?ice:muted)
-  }
-  ctx.globalAlpha=1
-  const sun=ctx.createLinearGradient(0,y-112,0,y)
-  sun.addColorStop(0,'#ffe783');sun.addColorStop(.48,'#ff7c69');sun.addColorStop(1,'#fa2a92')
-  ctx.save();ctx.beginPath();ctx.arc(195,y-40,72,0,7);ctx.clip()
-  rect(119,y-114,152,36,sun)
-  for(let i=0;i<8;i++)rect(119,y-77+i*11,152,10-i,sun)
-  ctx.restore()
-  for(let j=0;j<2;j++){
-    let path=[-4,y]
-    for(let x=-4;x<=396;x+=8){
-      const h=Math.abs(x-195)/195
-      const peak=(.55+.19*Math.sin(x*.094+j*5)+.12*Math.cos(x*.37+j)+.14*Math.cos(x*.06))*h
-      let v=y-Math.round((peak*(120-j*28)+11-j*13)/3)*3
-      path.push(x,v)
-    }
-    path.push(396,y)
-    poly(path,j?'#170f37':'#39125b',j?'#9255eb':'#fa549b',1.6)
-    for(let i=2;i<path.length-3;i+=2){
-      let x=path[i],v=path[i+1]
-      poly([x,v,x+(195-x)*.18,y],null,j?'#47307c':'#842f96')
-    }
-  }
-  rect(0,y,W,H-y,'#130c30')
-  for(let x=-15;x<=15;x++)poly([195+x*15,y,195+x*174,H],null,'#6132a4',1.1)
-  for(let i=0;i<18;i++)rect(0,y+4*Math.pow(1.34,i+(t*.36)%1),W,1.2,'#6535ba')
-  let fade=ctx.createLinearGradient(0,y,0,H)
-  fade.addColorStop(0,'#ed37b263');fade.addColorStop(.17,'#1c134039');fade.addColorStop(.8,'#09071adc')
-  rect(0,y,W,H-y,fade);rect(0,y,W,2,'#ff79cd')
+function enemy(x,y,k,flash=false){
+  const r=[8,13,19,34][k]
+  const c=flash?snow:[pink,gold,violet,pink][k]
+  x=Math.round(x);y=Math.round(y)
+  halo(x,y,2.7*r,c+'35')
+  const art=[
+    ['...a...','..aaa..','.aaaaa.','aaabaaa','.aaaaa.','..aaa..','...a...'],
+    ['....a....','....a....','...aaa...','...aaa...','..aabaa..','..aabaa..','.aabbbaa.','.aaaaaaa.','aaaaaaaaa'],
+    ['..aaaaa..','.aaaaaaa.','aaabbbaaa','aabbbbbaa','aabbabbaa','aabbbbbaa','aaabbbaaa','.aaaaaaa.','..aaaaa..'],
+    ['a..aaaaa..a','..aaaaaaa..','.aa.....aa.','aa..aaa..aa','aa.aaaaa.aa','aa.aa.aa.aa','aa.aaaaa.aa','aa..aaa..aa','.aa.....aa.','..aaaaaaa..','a..aaaaa..a']
+  ][k]
+  sprite(art,x,y,[2,3,4,6][k],{a:c,b:ink})
 }
-function logo(y,t){
-  ctx.save();ctx.translate(194,y);ctx.transform(1,0,-.21,1,0,0)
-  const grad=ctx.createLinearGradient(0,-23,0,24)
-  for(const [i,c] of [[0,snow],[.46,'#b9ebff'],[.47,'#987aff'],[.56,'#6641da'],[1,'#ff9dde']])grad.addColorStop(i,c)
-  function letters(c,dy,grow){
-    for(const [n,ch] of [...'AFTERCOIL'].entries()){
-      glyphs[ch].forEach((bits,j)=>{
-        for(let i=0;i<5;i++)if(bits&(16>>i))
-          rect(-168+n*38+i*6-grow,j*7-24+dy-grow,9+2*grow,7+2*grow,c)
-      })
-    }
-  }
-  letters('#130726',7,4);letters('#d34bb5',6,2);letters('#140726',2,2);letters(grad,0,0)
+function square(x,y,r,c,w=2){
+  r=Math.round(r)
+  x=Math.round(x)-r;y=Math.round(y)-r
+  rect(x,y,2*r,w,c);rect(x,y+2*r-w,2*r,w,c)
+  rect(x,y+w,w,2*r-2*w,c);rect(x+2*r-w,y+w,w,2*r-2*w,c)
+}
+function logo(y){
+  ctx.save();ctx.translate($,Math.round(y));ctx.scale(1,1.28)
+  label('AFTERCOIL',0,4,6,'#273d41')
+  label('AFTER',-159,0,6,snow,-1)
+  label('COIL',21,0,6,ice,-1)
   ctx.restore()
-  star(53,y-22,8+Math.sin(t*3)*3,snow);star(319,y+19,7+Math.sin(t*4)*3,snow)
 }

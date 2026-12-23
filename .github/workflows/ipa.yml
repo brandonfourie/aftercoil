@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   package:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +33,7 @@ jobs:
           cp -R DerivedData/Build/Products/Release-iphoneos/Aftercoil.app Payload/
           app=Payload/Aftercoil.app
           plutil -lint "$app/Info.plist"
-          lipo -verify_arch arm64 "$app/Aftercoil"
+          lipo "$app/Aftercoil" -verify_arch arm64
           for file in index.html display.js game.js; do
             test -s "$app/Game/$file"
           done

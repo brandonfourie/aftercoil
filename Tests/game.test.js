@@ -6,7 +6,7 @@ function setup(){
   const context=vm.createContext({
     window:{},document:{},screenCanvas:{setPointerCapture(){}},
     point:e=>e,localStorage:{},requestAnimationFrame(){},
-    H:844,W:390,topY:50,bottomY:810,pink:'pink',ice:'ice',gold:'gold'
+    H:844,W:390,topY:50,bottomY:810,snow:'snow',pink:'pink',ice:'ice',gold:'gold'
   })
   const run=code=>vm.runInContext(code,context)
   run(readFileSync('Game/game.js','utf8'))
@@ -52,4 +52,23 @@ test('damage cooldown protects hull and loss preserves chips',()=>{
   run('player.hp=0;update(.01)')
   assert.equal(run('mode'),'loss')
   assert.equal(run('data.unlocked'),0)
+})
+test('upgrades stay hidden and unpurchasable until their parent is bought',()=>{
+  const run=setup()
+  run('data.cash=100;buy(1)')
+  assert.equal(run('data.cash'),100)
+  assert.equal(run('upgrades.filter((_,i)=>available(i)).length'),1)
+  run('buy(0)')
+  assert.equal(run('upgrades.filter((_,i)=>available(i)).length'),3)
+  run('buy(2);buy(4)')
+  assert.equal(run('available(5)&&!available(3)'),true)
+})
+test('square blast reaches corners and emits one short wave per impact',()=>{
+  const run=setup()
+  run('launch();foes=[];let a=spawn(0,1,0);a.x=player.x+64;a.y=player.y+64;let b=spawn(0,1,0);b.x=player.x+80;b.y=player.y;pulse()')
+  assert.equal(run('a.hp'),0)
+  assert.equal(run('b.hp'),1)
+  assert.equal(run('fx.filter(f=>f.r).length'),2)
+  run('pulseIn=1;update(.17)')
+  assert.equal(run('fx.filter(f=>f.r).length'),0)
 })

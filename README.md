@@ -1,1 +1,18 @@
 # aftercoil
+
+An offline portrait arcade game for iPhone (iOS 16+). Move the mint square, dodge shapes and projectiles, and destroy the core in each of five sectors.
+
+- Drag anywhere to steer. Options offers direct touch, CRT, sound and shake toggles.
+- Tap with two fingers to pause. The dots under the block show hull strength.
+- Each automatic square pulse hits everything in its footprint. Defeated shapes pay chips immediately.
+- In Upgrades, select a node and tap the price. Power unlocks Speed and Range. Speed leads to Hull. Range opens Chain, then Orbit.
+
+## iPhone build
+
+Open **Actions → Build iPhone IPA**, select a successful run and download **Aftercoil-iOS**. Extract the archive to get **Aftercoil-unsigned.ipa**. Sign it with your own Apple account and provisioning profile using a sideloading tool before installing. This is not a TestFlight build.
+
+The workflow runs on pushes to main or via Run workflow. For local development on a Mac, install XcodeGen, run `xcodegen generate`, open Aftercoil.xcodeproj and select a signing team. The app bundles the game in WKWebView and uses local storage for progress.
+
+## Browser and tests
+
+Run `python3 -m http.server 3000 --directory Game` and visit localhost:3000. A mouse steers directly and Escape pauses. Run `node --test Tests/*.test.js` with Node 20+.
