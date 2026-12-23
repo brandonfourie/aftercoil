@@ -89,11 +89,11 @@ test('blue and purple shields block all damage until their own attack unlocks',(
   run('buy(7);hit(purpleEnemy,999)')
   assert.equal(run('kills'),2)
 })
-test('one opening enemy enters slowly and then drifts independently of the player',()=>{
+test('opening enemies enter slowly and drift independently of the player',()=>{
   const run=setup()
   run('launch()')
-  assert.equal(run('foes.length'),1)
-  assert.ok(run('foes.every(m=>m.x<0||m.x>W)'))
+  assert.ok(run('foes.length===2||foes.length===3'))
+  assert.ok(run('foes.every(m=>m.x+m.r<0||m.x-m.r>W||m.y+m.r<0||m.y-m.r>H)'))
   run('let first=foes[0],initial={...first};for(let i=0;i<60;i++)update(1/60)')
   assert.ok(run('dist(initial,first)<=8.01&&dist(initial,first)>7'))
   run(`let a={...first,inside:true,x:100,y:200,heading:0,turnIn:1},b={...a}
@@ -215,11 +215,11 @@ test('body size scales separately from attack corners and drop size',()=>{
   assert.equal(run('dropSize*2'),12)
   assert.ok(Math.abs(run('foes[0].r/bodySize')-.7)<1e-8)
 })
-test('one red opens the round, first blue at 10–20s, first purple at 40s',()=>{
+test('two or three reds open the round, first blue at 10–20s, first purple at 40s',()=>{
   for(const roll of [0,.5,.999999]){
     const run=setup()
     run(`Math.random=()=>${roll};launch();player.safe=50;player.hp=20`)
-    assert.equal(run('foes.length'),1)
+    assert.equal(run('foes.length'),roll<.5?2:3)
     assert.equal(run('nextBlue'),10+roll*10)
     run(`const firstBlue=nextBlue
       for(let i=1;i<=2400;i++){
@@ -235,12 +235,12 @@ test('Spawn is a persistent opt-in upgrade and does not accelerate movement',()=
   const run=setup()
   run('data.wallet[0]=1000;buy(15)')
   assert.equal(run('data.level[15]'),0)
-  run('launch();for(let i=0;i<570;i++)update(1/60)')
-  assert.equal(run('foes.length'),2)
+  run('Math.random=()=>.25;launch();for(let i=0;i<570;i++)update(1/60)')
+  assert.equal(run('foes.length'),4)
   run('finish();buy(0);for(let i=0;i<12;i++)buy(15);launch()')
   assert.equal(run('player.spawnRate'),300)
   run('for(let i=0;i<570;i++)update(1/60)')
-  assert.ok(run('foes.length===5&&foes.every(m=>m.speed===8)'))
+  assert.ok(run('foes.length===9&&foes.every(m=>m.speed===8)'))
   assert.equal(run('JSON.parse(localStorage.aftercoil).level[15]'),10)
 })
 test('charge expands from body to corners on the firing clock at every speed',()=>{
@@ -258,4 +258,19 @@ test('charge expands from body to corners on the firing clock at every speed',()
     assert.ok(run('Math.abs(chargeRadius(player)-18)<1e-8'))
     assert.ok(run('fx.some(f=>f.attack&&f.r===player.r)'))
   }
+})
+test('a clear resets the normal spawn timer and brings in just one enemy after two seconds',()=>{
+  const run=setup()
+  run('launch();foes=[];spawnIn=.05;for(let i=0;i<119;i++)update(1/60)')
+  assert.equal(run('foes.length'),0)
+  run('update(1/60)')
+  assert.equal(run('foes.length'),1)
+  assert.equal(run('spawnIn'),4)
+  run('for(let i=0;i<60;i++)update(1/60)')
+  assert.ok(run('foes.length===1&&foes[0].x+foes[0].r>0&&foes[0].x-foes[0].r<W&&foes[0].y+foes[0].r>0&&foes[0].y-foes[0].r<H'))
+})
+test('a special arrival cancels a pending empty-field replacement',()=>{
+  const run=setup()
+  run('launch();foes=[];nextBlue=2;for(let i=0;i<150;i++)update(1/60)')
+  assert.ok(run('foes.length===1&&foes[0].kind===1&&emptyTime===0'))
 })

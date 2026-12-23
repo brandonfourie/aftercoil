@@ -72,7 +72,7 @@ function buy(i){
   data.level[i]++;save();beep(1160,.22)
 }
 let player,age,foes,shots,fx,spawnIn,earned,kills,boss,shake,pulseIn,drag=null
-let drops,blasts,cores,nextCore,rankFlash,nextBlue,nextPurple
+let drops,blasts,cores,nextCore,rankFlash,nextBlue,nextPurple,emptyTime
 function stats(level=data.level){
   const [d,f,r,h,z,b,pierce,phase,surge,armor,blast,crit,siphon,nova,salvage]=level
   return [2+d,+(2+f*.6).toFixed(1),32+r*6,3+h,z,b,pierce,phase,surge,armor*6,
@@ -125,21 +125,30 @@ function launch(){
   player={x:$,y:H*.6,hp,maxHP:hp,r,damage,rate,links,blades,safe:2,spawnRate,
     surge,armor,blast,crit,siphon,nova,dropLife,harvest:0,pulses:0,moving:0}
   age=kills=shake=rankFlash=cores=0; pulseIn=1/rate
-  spawnIn=6*100/spawnRate;boss=null;nextCore=30;nextBlue=10+Math.random()*10;nextPurple=40
+  emptyTime=0;spawnIn=spawnInterval();boss=null;nextCore=30;nextBlue=10+Math.random()*10;nextPurple=40
   earned=emptyWallet();drops=[];blasts=[]
   shots=[];fx=[];foes=[]
   show('run');beep(790,.3,'sawtooth')
-  const entry=(W>H?Math.PI/2:0)+(Math.random()-.5)*.65
-  spawn(entry+(Math.random()<.5?0:Math.PI))
+  // Randomize the opening while keeping the entry points spread apart.
+  const count=Math.random()<.5?2:3
+  const rotation=Math.random()*2*Math.PI
+  for(let i=0;i<count;i++){
+    const jitter=(Math.random()-.5)*.4
+    spawn(rotation+(i+jitter)*2*Math.PI/count)
+  }
+}
+function spawnInterval(){
+  return (4-Math.min(1.5,Math.max(0,age-12)*.03))*100/player.spawnRate
 }
 function spawn(angle=Math.random()*Math.PI*2,kind=0){
   const dx=Math.cos(angle),dy=Math.sin(angle)
   const r=[7,13,18,32][kind]*enemyScale
-  const d=Math.min(($+r+1)/Math.abs(dx),(H/2+r+1)/Math.abs(dy))
+  const d=Math.min(($+r+.25)/Math.abs(dx),(H/2+r+.25)/Math.abs(dy))
   const hp=Math.ceil([10,18,28,160][kind]*(1+sector*.28+sector**2*.025))
-  // Start with the leading edge visible, including on devices with a notch.
-  const m={x:clamp($+dx*d,edge-r+3,W-edge+r-3),
-    y:clamp(H/2+dy*d,topY+12-r+3,bottomY+r-3),kind,hp,max:hp,r,
+  // Start just beyond the viewport. Keep the other coordinate clear of corners.
+  const side=Math.abs(dx*d)>=$+r
+  const m={x:side?$+dx*d:clamp($+dx*d,edge+r,W-edge-r),
+    y:side?clamp(H/2+dy*d,topY+12+r,bottomY-r):H/2+dy*d,kind,hp,max:hp,r,
     speed:[8,9,7,6][kind]*(1+sector*.04),cool:1.3,hit:0,blade:0,
     heading:angle+Math.PI,turnIn:0,inside:false,steer:0}
   foes.push(m);return m
@@ -274,10 +283,23 @@ function update(dt){
     if(foes.filter(m=>m.kind===2).length<(data.level[7]?2:1))spawn(undefined,2)
     nextPurple+=Math.max(6,18*100/p.spawnRate)
   }
-  if(spawnIn<=0){
-    const limit=3+data.level[15]+Math.min(2,Math.floor(age/30))
-    if(foes.filter(m=>m.kind===0).length<limit)spawn()
-    spawnIn=(6-Math.min(2,Math.max(0,age-12)*.04))*100/p.spawnRate
+  // An incoming enemy already counts as a replacement. Never queue a second
+  // red alongside a scheduled special or immediately after a field clear.
+  if(!foes.some(m=>m.hp>0)){
+    emptyTime+=dt
+    if(emptyTime+1e-8>=2){
+      spawn()
+      emptyTime=0
+      spawnIn=spawnInterval()
+    }
+  }else{
+    if(emptyTime>0)spawnIn=spawnInterval()
+    emptyTime=0
+    if(spawnIn<=1e-8){
+      const limit=5+data.level[15]+Math.min(2,Math.floor(age/30))
+      if(foes.filter(m=>m.kind===0&&m.hp>0).length<limit)spawn()
+      spawnIn=spawnInterval()
+    }
   }
   fx=fx.filter(f=>(f.life-=dt)>0)
   for(const f of fx)if(f.vx!==undefined){f.x+=f.vx*dt;f.y+=f.vy*dt}
