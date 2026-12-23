@@ -204,16 +204,19 @@ test('body size scales separately from attack corners and drop size',()=>{
   assert.equal(run('dropSize*2'),6)
   assert.ok(Math.abs(run('foes[0].r/bodySize')-.7)<1e-8)
 })
-test('six red enemies open the round and stronger squares arrive at 10 and 40 seconds',()=>{
-  const run=setup()
-  run('launch();player.safe=50;player.hp=20')
-  assert.equal(run('foes.length'),6)
-  run('for(let i=0;i<599;i++)update(1/60)')
-  assert.ok(run('foes.every(m=>m.kind===0)'))
-  run('update(1/60)')
-  assert.ok(run('foes.some(m=>m.kind===1&&m.r>15)'))
-  run('for(let i=0;i<1799;i++){update(1/60);if(foes.some(m=>m.kind===2))throw Error("early purple")}')
-  assert.ok(run('!foes.some(m=>m.kind===2)'))
-  run('update(1/60)')
-  assert.ok(run('foes.some(m=>m.kind===2&&m.r>21)'))
+test('six reds open the round, first blue at 10–20s, first purple at 40s',()=>{
+  for(const roll of [0,.5,.999999]){
+    const run=setup()
+    run(`Math.random=()=>${roll};launch();player.safe=50;player.hp=20`)
+    assert.equal(run('foes.length'),6)
+    assert.equal(run('nextBlue'),10+roll*10)
+    run(`const firstBlue=nextBlue
+      for(let i=1;i<=2400;i++){
+        update(1/60)
+        const bluePresent=foes.some(m=>m.kind===1&&m.r>15)
+        const purplePresent=foes.some(m=>m.kind===2&&m.r>21)
+        if(bluePresent!==(i/60>=firstBlue))throw Error('blue timing at '+i)
+        if(purplePresent!==(i===2400))throw Error('purple timing at '+i)
+      }`)
+  }
 })

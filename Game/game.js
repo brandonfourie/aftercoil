@@ -123,7 +123,7 @@ function launch(){
   const [damage,rate,r,hp,links,blades,,,surge,armor,blast,crit,siphon,nova,dropLife]=stats()
   player={x:$,y:H*.6,hp,maxHP:hp,r,damage,rate,links,blades,safe:1,
     surge,armor,blast,crit,siphon,nova,dropLife,harvest:0,pulses:0,moving:0}
-  age=kills=shake=pulseIn=rankFlash=cores=0;spawnIn=.75;boss=null;nextCore=30;nextBlue=10;nextPurple=40
+  age=kills=shake=pulseIn=rankFlash=cores=0;spawnIn=.75;boss=null;nextCore=30;nextBlue=10+Math.random()*10;nextPurple=40
   earned=emptyWallet();drops=[];blasts=[]
   shots=[];fx=[];foes=[]
   show('run');beep(790,.3,'sawtooth')
