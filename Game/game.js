@@ -19,6 +19,8 @@ const upgrades=[
   ['SALVAGE',5,3,5,2,1,'DROP LIFE']
 ]
 const yellow='#ffda47',colors=[red,blue,violet,yellow]
+const dropColors=['#ff929b','#96cfff','#daacff']
+const bodySize=12,dropSize=3,enemyScale=1.2
 const emptyWallet=()=>[0,0,0,0]
 const names=['DUSK','STATIC','ECLIPSE','MIRAGE','NOVA']
 const fresh=()=>({wallet:emptyWallet(),xp:0,rank:1,level:upgrades.map(()=>0),unlocked:0,best:0,crt:true,sound:true,shake:true,relative:true})
@@ -91,11 +93,12 @@ function drop(m){
 }
 // Sweep the moving block over each square, even between sparse touch events.
 function crossed(a,b,item){
+  const reach=bodySize+dropSize
   let min=0,max=1
   for(const axis of ['x','y']){
     const delta=b[axis]-a[axis],offset=item[axis]-a[axis]
-    if(!delta){if(Math.abs(offset)>14)return false;continue}
-    const near=(offset-14)/delta,far=(offset+14)/delta
+    if(!delta){if(Math.abs(offset)>reach)return false;continue}
+    const near=(offset-reach)/delta,far=(offset+reach)/delta
     min=Math.max(min,Math.min(near,far))
     max=Math.min(max,Math.max(near,far))
   }
@@ -128,7 +131,7 @@ function launch(){
 }
 function spawn(angle=Math.random()*Math.PI*2,kind=0){
   const dx=Math.cos(angle),dy=Math.sin(angle)
-  const r=[7,13,18,32][kind]
+  const r=[7,13,18,32][kind]*enemyScale
   const d=Math.min(($+r+1)/Math.abs(dx),(H/2+r+1)/Math.abs(dy))
   const hp=Math.ceil([10,18,28,160][kind]*(1+sector*.28+sector**2*.025))
   const m={x:$+dx*d,y:H/2+dy*d,kind,hp,max:hp,r,
@@ -256,12 +259,12 @@ function update(dt){
       m.cool=m===boss?1.65-sector*.13:3
     }
     if(m.blade<=0&&orbs.some(o=>dist(o,m)<m.r+8)){hit(m,p.damage);m.blade=.28}
-    if(m.hp>0&&dist(m,p)<m.r+10)hurt()
+    if(m.hp>0&&dist(m,p)<m.r+bodySize)hurt()
   }
   foes=foes.filter(m=>m.hp>0)
   shots=shots.filter(s=>{
     s.x+=s.vx*dt;s.y+=s.vy*dt
-    if(dist(s,p)<14){hurt();return false}
+    if(dist(s,p)<bodySize+4){hurt();return false}
     return (s.life-=dt)>0&&s.x>0&&s.x<W&&s.y>0&&s.y<H
   })
   if(boss&&boss.hp<=0){
@@ -290,16 +293,16 @@ function field(){
   }
   ctx.globalAlpha=1
   for(const item of drops){
-    const color=colors[item.color]
-    ctx.globalAlpha=item.life<2?.55+.4*Math.sin(item.life*14):1
-    halo(item.x,item.y,14,color+'66')
-    rect(item.x-5,item.y-5,10,10,ink)
-    rect(item.x-4,item.y-4,8,8,color)
-    rect(item.x-3,item.y-3,3,2,snow)
+    if(item.life<2&&Math.floor(item.life*8)%2)continue
+    rect(Math.round(item.x)-dropSize,Math.round(item.y)-dropSize,2*dropSize,2*dropSize,dropColors[item.color])
   }
   ctx.globalAlpha=1
   for(const m of foes){
-    enemy(m.x,m.y,m.kind,m.hp/m.max,m.hit>0)
+    ctx.save()
+    ctx.translate(Math.round(m.x),Math.round(m.y))
+    ctx.scale(enemyScale,enemyScale)
+    enemy(0,0,m.kind,m.hp/m.max,m.hit>0)
+    ctx.restore()
     if(shielded(m)){
       const c=m.kind===1?blue:violet
       sprite(['.aaa.','a...a','aaaaa','aa.aa','aaaaa'],m.x,m.y-m.r-8,2,{a:c})
@@ -309,10 +312,10 @@ function field(){
   for(const s of shots){rect(s.x-4,s.y-4,8,8,red);rect(s.x-2,s.y-2,4,4,snow)}
   for(const o of blades())star(o.x,o.y,11,silver)
   if(p.safe>0)ctx.globalAlpha=.78+.22*Math.sin(age*20)
-  block(p.x,p.y,10)
+  block(p.x,p.y,bodySize)
   ctx.globalAlpha=1
-  rect(p.x-14,p.y+15,28,3,'#482029')
-  rect(p.x-14,p.y+15,28*p.hp/p.maxHP,3,p.hp<=1?red:snow)
+  rect(p.x-14,p.y+17,28,3,'#482029')
+  rect(p.x-14,p.y+17,28*p.hp/p.maxHP,3,p.hp<=1?red:snow)
   ctx.restore()
   xpBar($,topY,rankFlash>0)
 }
@@ -358,7 +361,7 @@ function home(){
   square(x,y,18+40*Math.sqrt(a),accent,3)
   ctx.globalAlpha=1
   corners(x,y,58)
-  block(x,y,18)
+  block(x,y,22)
   for(const [dx,dy,k] of [[58,-36,0],[304,-55,1],[86,55,2],[336,37,0]]){
     enemy(x+(dx-195)*(wide?.8:1)+Math.cos(time+dx)*5,y+dy+Math.sin(time+dx)*9,k)
   }

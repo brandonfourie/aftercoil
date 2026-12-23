@@ -70,7 +70,7 @@ test('upgrades stay hidden and unpurchasable until their parent is bought',()=>{
 })
 test('square blast reaches corners and emits one short wave per impact',()=>{
   const run=setup()
-  run('launch();foes=[];let a=spawn(0);a.x=player.x+31;a.y=player.y+31;let b=spawn(0);b.x=player.x+40;b.y=player.y;pulse()')
+  run('launch();foes=[];let a=spawn(0);a.x=player.x+31;a.y=player.y+31;let b=spawn(0);b.x=player.x+41;b.y=player.y;pulse()')
   assert.equal(run('a.hp'),7)
   assert.equal(run('b.hp'),10)
   assert.equal(run('fx.filter(f=>f.r).length'),2)
@@ -90,11 +90,11 @@ test('blue and purple shields block all damage until their own attack unlocks',(
 test('all initial enemies enter from outside and pursue the player',()=>{
   const run=setup()
   run('launch()')
-  assert.equal(run('foes.every(m=>m.r===7&&(m.x+m.r<=0||m.x-m.r>=W||m.y+m.r<=0||m.y-m.r>=H))'),true)
+  assert.equal(run('foes.every(m=>m.r===7*1.2&&(m.x+m.r<=0||m.x-m.r>=W||m.y+m.r<=0||m.y-m.r>=H))'),true)
   run('let first=foes[0],distance=dist(first,player);for(let i=0;i<30;i++)update(1/60)')
   assert.equal(run('first.x<W&&dist(first,player)<distance'),true)
 })
-test('14 point enemy retains its outline and has exactly 7 of 10 interior rows after one hit',()=>{
+test('base sprite retains its outline and has exactly 7 of 10 interior rows after one hit',()=>{
   const run=setup()
   const display=readFileSync('Game/display.js','utf8')
   run('let calls=[];function halo(){};const ink="black";function rect(...args){calls.push(args)};'+display.slice(display.indexOf('function enemy('),display.indexOf('function square(')))
@@ -192,4 +192,15 @@ test('Siphon heals on the pickup threshold and never exceeds max health',()=>{
     for(let i=0;i<8;i++)drop({...player,kind:0})
     move({x:194,y:player.y})`)
   assert.equal(run('player.hp'),3)
+})
+test('body size scales separately from attack corners and drop size',()=>{
+  const run=setup()
+  run('launch();drop({x:player.x+16,y:player.y,kind:0});move({x:player.x+.5,y:player.y})')
+  assert.equal(run('drops.length'),1)
+  run('move({x:player.x+.5,y:player.y})')
+  assert.equal(run('drops.length'),0)
+  assert.equal(run('player.r'),32)
+  assert.equal(run('bodySize*2'),24)
+  assert.equal(run('dropSize*2'),6)
+  assert.ok(Math.abs(run('foes[0].r/bodySize')-.7)<1e-8)
 })
