@@ -9,6 +9,16 @@ An offline portrait and landscape arcade game for iPhone (iOS 16+). Move the gra
 - The yellow bar tracks XP. Each kill earns 2 XP and each drop you collect earns 1 XP, regardless of its value. The first level takes 30 XP. Each new level costs 6 more XP, up to 120. Each level automatically banks one yellow square. XP and currency persist across breaches.
 - When health runs out, the results show what you collected this round. Choose Upgrade to spend your balance, or Breach to start again. Destroying a core unlocks the next sector and lets the current run continue.
 
+## Customize
+
+Use **Player** to tune size, trackpad sensitivity, corner spacing, attack interval, shockwave extension, health and damage. At 100% the block moves as far as your finger. The original setting is 125%. Direct touch follows your finger position. The thin border marks the limits of play in either orientation.
+
+**Enemies** sets size, speed, spawn rate, hit waves, opening count and health. **Upgrades** lets you pick any of the 16 upgrades, even on a locked branch. Hold − or + to step through ranks, tap **Max** for the highest rank or **Auto** to use your earned rank.
+
+- **Test** runs the draft with exact ranks. Pick the regular heart for normal health or the infinity heart for unlimited health. **End Test** returns to the editor. Practice drops, XP and unlocks stay in the test.
+- **Save Settings** applies your preset to future Breaches. Custom ranks are minimums, so higher earned ranks still apply. Unlimited health only applies to tests.
+- Tap **Reset** twice to restore the original settings and remove all custom ranks. This keeps your earned upgrades and currencies.
+
 ## Upgrade paths
 
 Select a node and tap its price. A yellow dot marks an affordable upgrade. Power starts at 1/50. The first purchase costs two red squares, increases damage and opens three paths. Each rank costs more than the last.

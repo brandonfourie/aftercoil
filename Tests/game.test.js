@@ -9,6 +9,7 @@ function setup(saved={}){
     H:844,W:390,edge:0,blue:'blue',violet:'violet',topY:50,bottomY:810,snow:'snow',red:'red',accent:'accent',silver:'silver'
   })
   const run=code=>vm.runInContext(code,context)
+  run(readFileSync('Game/customize.js','utf8'))
   run(readFileSync('Game/game.js','utf8'))
   return run
 }
@@ -34,7 +35,7 @@ test('relative touch, clamping, two-finger pause, and resume',()=>{
   run('launch();screenCanvas.onpointerdown({pointerId:1,x:60,y:100});screenCanvas.onpointermove({pointerId:1,x:100,y:120})')
   assert.equal(run('player.x'),245)
   run('move({x:-10,y:920});screenCanvas.onpointerdown({pointerId:2,x:50,y:120})')
-  assert.equal(run('player.x'),21)
+  assert.equal(run('player.x'),32)
   assert.equal(run('mode'),'pause')
   run('show("run");window.onblur()')
   assert.equal(run('mode'),'pause')
@@ -93,7 +94,7 @@ test('opening enemies enter slowly and drift independently of the player',()=>{
   const run=setup()
   run('launch()')
   assert.ok(run('foes.length===2||foes.length===3'))
-  assert.ok(run('foes.every(m=>m.x+m.r<0||m.x-m.r>W||m.y+m.r<0||m.y-m.r>H)'))
+  assert.ok(run('foes.every(m=>m.x+m.r<arena().left||m.x-m.r>arena().right||m.y+m.r<arena().top||m.y-m.r>arena().bottom)'))
   run('let first=foes[0],initial={...first};for(let i=0;i<60;i++)update(1/60)')
   assert.ok(run('dist(initial,first)<=8.01&&dist(initial,first)>7'))
   run(`let a={...first,inside:true,x:100,y:200,heading:0,turnIn:1},b={...a}
@@ -330,4 +331,84 @@ test('the shockwave continues the gray charge, overshoots visually and fades in 
   assert.equal(run('frames[3].r'),42)
   assert.equal(run('frames[3].alpha'),0)
   assert.equal(run('player.r'),32)
+})
+test('test flights use the draft and cannot bank kills, drops, XP or sector progress',()=>{
+  const run=setup()
+  run(`data.xp=29;save();const saved=localStorage.aftercoil
+    customize();Object.assign(draft,{count:4,size:48,gap:24,scale:150,speed:50,foeHP:200,
+      wave:0,hitWave:0,pulse:24,spawn:200,damage:6,hp:4})
+    rankIndex=5;setRank(3);infiniteTest=true;startTest()`)
+  assert.ok(run('player.r===48&&bodySize===24&&player.blades===3&&player.interval===2.4&&player.damage===6'))
+  assert.ok(run('foes.length===4&&foes.every(m=>m.max===20&&m.speed===4&&Math.abs(m.r-18.9)<1e-6)'))
+  assert.equal(run('spawnIn'),2)
+  run(`player.safe=0;hurt();update(.1);foes=[];pulse();let m=spawn()
+       Object.assign(m,{x:player.x,y:player.y});hit(m,1)`)
+  assert.ok(run('fx.length===0&&player.hp===4'))
+  run('hit(m,999);move({x:player.x+2,y:player.y});data.unlocked=2;save()')
+  assert.ok(run('data.rank===2&&data.wallet[0]===1&&data.wallet[3]===1&&localStorage.aftercoil===saved'))
+  run(`zone(30,20,60,30,endTest);screenCanvas.onpointerdown({pointerId:1,x:55,y:32})`)
+  assert.ok(run("mode==='custom'&&practice===null&&draft.size===48&&localStorage.aftercoil===saved"))
+  assert.ok(run('data.settings.size===36&&data.rank===1&&data.best===0&&data.unlocked===0'))
+  run('infiniteTest=false;startTest();player.hp=.001;update(.1)')
+  assert.ok(run("mode==='custom'&&!practice&&draft.ranks[5]===3"))
+})
+test('every upgrade supports exact test ranks, saved minimums, auto and reset',()=>{
+  const run=setup()
+  run(`data.level[0]=12;data.wallet[1]=42;customize()
+    upgrades.forEach((u,i)=>{
+      rankIndex=i;setRank(999)
+      if(draft.ranks[i]!==u[2])throw Error(u[0])
+      for(let n=u[2];n>0;n--){
+        if(activeLevels(draft,true)[i]!==n)throw Error(u[0])
+        stepRank(-1)
+      }
+      setRank(u[2])
+    })
+    rankIndex=0;setRank(3);infiniteTest=true;draft.sensitivity=200;startTest()`)
+  assert.ok(run('player.ranks[0]===3&&player.nova===6&&player.armor===60&&player.blast===92'))
+  run('endTest();commitSettings()')
+  const again=setup(JSON.parse(run('localStorage.aftercoil')))
+  again('launch();player.safe=0;hurt()')
+  assert.ok(again('player.ranks[0]===12&&player.ranks[15]===10&&player.hp<player.maxHP&&player.config.sensitivity===200'))
+  again('show("home");customize();rankIndex=15;setRank(null)')
+  assert.ok(again('infiniteTest&&activeLevels(draft,true)[15]===0'))
+  again('resetSettings()')
+  assert.equal(again('data.settings.sensitivity'),200)
+  again('resetSettings();launch()')
+  assert.ok(again('player.config.sensitivity===125&&player.ranks[0]===12&&player.ranks[15]===0&&data.wallet[1]===42'))
+})
+test('sensitivity scales trackpad travel and leaves direct touch anchored',()=>{
+  const run=setup()
+  for(const gain of [50,125,300]){
+    run(`data.settings.sensitivity=${gain};launch()
+      screenCanvas.onpointerdown({pointerId:1,x:100,y:200})
+      screenCanvas.onpointermove({pointerId:1,x:140,y:220})`)
+    assert.equal(run('player.x'),195+40*gain/100)
+    assert.equal(run('player.y'),844*.6+20*gain/100)
+  }
+  run('data.relative=false;screenCanvas.onpointermove({pointerId:1,x:120,y:156})')
+  assert.ok(run('player.x===120&&player.y===156'))
+})
+test('both orientations let every block touch the four edges and rotate without auto-loot',()=>{
+  for(const size of [20,36,56]){
+    const run=setup()
+    run(`data.settings.size=${size};launch()
+      function resize(){
+        W=844;H=390;edge=58;topY=32;bottomY=359
+      }
+      function checkEdges(){
+        const b=arena()
+        if(b.left<=0||b.top<=topY||b.right>=W||b.bottom>=H)throw Error('no inset')
+        for(const x of [0,W])for(const y of [0,H]){
+          move({x,y})
+          if(x===0?player.x-bodySize!==b.left:player.x+bodySize!==b.right)throw Error('x')
+          if(y===0?player.y-bodySize!==b.top:player.y+bodySize!==b.bottom)throw Error('y')
+        }
+      }
+      checkEdges();drop({x:W,y:H,kind:0});window.onresize()`)
+    assert.ok(run('player.x+bodySize===arena().right&&player.y+bodySize===arena().bottom'))
+    assert.ok(run('drops.length===1&&dist(player,drops[0])===0&&data.wallet[0]===0'))
+    run('checkEdges()')
+    assert.equal(run('data.wallet[0]'),1)
+  }
 })
