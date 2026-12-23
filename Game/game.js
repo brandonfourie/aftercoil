@@ -124,7 +124,8 @@ function launch(){
   const [damage,rate,r,hp,links,blades,,,surge,armor,blast,crit,siphon,nova,dropLife,spawnRate]=stats()
   player={x:$,y:H*.6,hp,maxHP:hp,r,damage,rate,links,blades,safe:2,spawnRate,
     surge,armor,blast,crit,siphon,nova,dropLife,harvest:0,pulses:0,moving:0}
-  age=kills=shake=pulseIn=rankFlash=cores=0;spawnIn=3*100/spawnRate;boss=null;nextCore=30;nextBlue=10+Math.random()*10;nextPurple=40
+  age=kills=shake=rankFlash=cores=0; pulseIn=1/rate
+  spawnIn=3*100/spawnRate;boss=null;nextCore=30;nextBlue=10+Math.random()*10;nextPurple=40
   earned=emptyWallet();drops=[];blasts=[]
   shots=[];fx=[];foes=[]
   show('run');beep(790,.3,'sawtooth')
@@ -278,7 +279,7 @@ function update(dt){
   }
   fx=fx.filter(f=>(f.life-=dt)>0)
   for(const f of fx)if(f.vx!==undefined){f.x+=f.vx*dt;f.y+=f.vy*dt}
-  if(pulseIn<=0){pulseIn+=1/p.rate;pulse()}
+  if(pulseIn<=1e-8){pulseIn+=1/p.rate;pulse()}
   const orbs=blades()
   for(const m of foes){
     m.blocked=Math.max(0,(m.blocked||0)-dt);m.hit-=dt;m.blade-=dt;m.cool-=dt;m.linked=false
@@ -311,11 +312,19 @@ function update(dt){
   if(p.hp<=0)finish()
   else if(Math.floor(age)!==Math.floor(age-dt))save()
 }
+function chargeRadius(p){
+  const progress=clamp(1-pulseIn*p.rate,0,1)
+  return bodySize+(p.r-bodySize)*progress
+}
 function field(){
   grid(age)
   ctx.save()
   if(data.shake&&shake)ctx.translate(Math.sin(age*92)*shake*14,Math.cos(age*99)*shake*14)
   const p=player
+  // Use the attack clock directly so upgrades and pauses cannot desync the cue.
+  const radius=chargeRadius(p)
+  rect(p.x-radius,p.y-radius,2*radius,2*radius,'#f3f5ff1c')
+  square(p.x,p.y,radius,'#f3f5ff60',1.5)
   for(const f of fx){
     ctx.globalAlpha=Math.min(1,f.life*4)
     if(f.line)poly(f.line,null,f.c,3)
@@ -345,6 +354,11 @@ function field(){
   // Draw the bright leading edge above enemies so the firing instant stays clear.
   for(const f of fx)if(f.attack){
     const t=1-f.life/f.duration
+    // Briefly hold the completed perimeter behind the outgoing wave.
+    if(t<.16){
+      ctx.globalAlpha=(1-t/.16)*.45
+      square(f.x,f.y,p.r,snow,2)
+    }
     const radius=bodySize+3+(f.r-bodySize-3)*(1-(1-t)**3)
     ctx.globalAlpha=Math.min(1,(1-t)*2.2)
     rect(f.x-radius,f.y-radius,2*radius,2*radius,'#fff4d51c')

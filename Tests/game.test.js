@@ -243,3 +243,19 @@ test('Spawn is a persistent opt-in upgrade and does not accelerate movement',()=
   assert.ok(run('foes.length>=11&&foes.every(m=>m.speed===16)'))
   assert.equal(run('JSON.parse(localStorage.aftercoil).level[15]'),10)
 })
+test('charge expands from body to corners on the firing clock at every speed',()=>{
+  const run=setup()
+  for(let rank=0;rank<=7;rank++){
+    run('data.level[1]='+rank+';data.level[2]='+Math.min(rank,6)+';launch()')
+    assert.ok(run('Math.abs(chargeRadius(player)-18)<1e-8'))
+    run('for(let i=0;i<10;i++)update(1/player.rate/20)')
+    assert.ok(run('Math.abs(chargeRadius(player)-(18+player.r)/2)<1e-8'))
+    run('for(let i=0;i<9;i++)update(1/player.rate/20)')
+    assert.equal(run('player.pulses'),0)
+    assert.ok(run('chargeRadius(player)>player.r-3'))
+    run('update(1/player.rate/20)')
+    assert.equal(run('player.pulses'),1)
+    assert.ok(run('Math.abs(chargeRadius(player)-18)<1e-8'))
+    assert.ok(run('fx.some(f=>f.attack&&f.r===player.r)'))
+  }
+})
