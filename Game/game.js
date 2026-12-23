@@ -16,11 +16,12 @@ const upgrades=[
   ['CRITICAL',8,4,6,1,2,'CRIT %'],
   ['SIPHON',9,4,10,0,2,'HEAL EVERY'],
   ['NOVA',10,4,6,2,2,'PULSE GAP'],
-  ['SALVAGE',5,3,5,2,1,'DROP LIFE']
+  ['SALVAGE',5,3,5,2,1,'DROP LIFE'],
+  ['SPAWN',0,10,2,0,0,'RATE %']
 ]
 const yellow='#ffda47',colors=[red,blue,violet,yellow]
-const dropColors=['#ff929b','#96cfff','#daacff']
-const bodySize=12,dropSize=3,enemyScale=1.2
+const dropColors=['#ffacb0','#a9e1ff','#e5bfff']
+const bodySize=18,dropSize=6,enemyScale=1.8
 const emptyWallet=()=>[0,0,0,0]
 const names=['DUSK','STATIC','ECLIPSE','MIRAGE','NOVA']
 const fresh=()=>({wallet:emptyWallet(),xp:0,rank:1,level:upgrades.map(()=>0),unlocked:0,best:0,crt:true,sound:true,shake:true,relative:true})
@@ -75,7 +76,7 @@ let drops,blasts,cores,nextCore,rankFlash,nextBlue,nextPurple
 function stats(level=data.level){
   const [d,f,r,h,z,b,pierce,phase,surge,armor,blast,crit,siphon,nova,salvage]=level
   return [2+d,+(2+f*.6).toFixed(1),32+r*6,3+h,z,b,pierce,phase,surge,armor*6,
-    blast?32+blast*12:0,crit*10,siphon?16-siphon*2:0,nova?10-nova:0,8+salvage*3]
+    blast?32+blast*12:0,crit*10,siphon?16-siphon*2:0,nova?10-nova:0,10+salvage*3,100+20*level[15]]
 }
 function xpGoal(){return Math.min(24,6+(data.rank-1)*2)}
 function gainXP(dt){
@@ -88,7 +89,7 @@ function gainXP(dt){
 }
 function drop(m){
   const color=m.kind===3?0:m.kind
-  drops.push({x:clamp(m.x,edge+15,W-edge-15),y:clamp(m.y,topY-7,bottomY-12),
+  drops.push({x:clamp(m.x,edge+21,W-edge-21),y:clamp(m.y,topY+26,bottomY-18),
     color,value:(m.kind===3?12:1)*(sector+1),life:player.dropLife})
 }
 // Sweep the moving block over each square, even between sparse touch events.
@@ -120,14 +121,15 @@ function collect(from,to){
   if(count){save();beep(850,.085,'triangle',.12)}
 }
 function launch(){
-  const [damage,rate,r,hp,links,blades,,,surge,armor,blast,crit,siphon,nova,dropLife]=stats()
-  player={x:$,y:H*.6,hp,maxHP:hp,r,damage,rate,links,blades,safe:1,
+  const [damage,rate,r,hp,links,blades,,,surge,armor,blast,crit,siphon,nova,dropLife,spawnRate]=stats()
+  player={x:$,y:H*.6,hp,maxHP:hp,r,damage,rate,links,blades,safe:2,spawnRate,
     surge,armor,blast,crit,siphon,nova,dropLife,harvest:0,pulses:0,moving:0}
-  age=kills=shake=pulseIn=rankFlash=cores=0;spawnIn=.75;boss=null;nextCore=30;nextBlue=10+Math.random()*10;nextPurple=40
+  age=kills=shake=pulseIn=rankFlash=cores=0;spawnIn=3*100/spawnRate;boss=null;nextCore=30;nextBlue=10+Math.random()*10;nextPurple=40
   earned=emptyWallet();drops=[];blasts=[]
   shots=[];fx=[];foes=[]
   show('run');beep(790,.3,'sawtooth')
-  for(let i=0;i<6;i++)spawn(i*Math.PI/3)
+  const entry=(W>H?Math.PI/2:0)+(Math.random()-.5)*.65
+  spawn(entry);spawn(entry+Math.PI)
 }
 function spawn(angle=Math.random()*Math.PI*2,kind=0){
   const dx=Math.cos(angle),dy=Math.sin(angle)
@@ -135,8 +137,39 @@ function spawn(angle=Math.random()*Math.PI*2,kind=0){
   const d=Math.min(($+r+1)/Math.abs(dx),(H/2+r+1)/Math.abs(dy))
   const hp=Math.ceil([10,18,28,160][kind]*(1+sector*.28+sector**2*.025))
   const m={x:$+dx*d,y:H/2+dy*d,kind,hp,max:hp,r,
-    speed:[29,35,27,23][kind]*(1+sector*.09),cool:1.3,hit:0,blade:0}
+    speed:[16,17,13,11][kind]*(1+sector*.04),cool:1.3,hit:0,blade:0,
+    heading:angle+Math.PI,turnIn:0,inside:false,steer:0}
   foes.push(m);return m
+}
+// Enter from an edge, then wander on an independent heading. Only shots target the player.
+function drift(m,dt){
+  const xMin=edge+m.r,xMax=W-xMin,yMin=topY+12+m.r,yMax=bottomY-m.r
+  if(!m.inside){
+    // Travel inward until the entire silhouette has cleared the safe area.
+    if(m.x>=xMin&&m.x<=xMax&&m.y>=yMin&&m.y<=yMax)m.inside=true
+    else m.heading=Math.atan2(H/2-m.y,$-m.x)
+  }
+  if(m.inside){
+    m.turnIn-=dt
+    if(m.turnIn<=0){
+      m.turnIn=1.2+Math.random()*2
+      m.steer=(Math.random()-.5)*Math.PI*1.55
+    }
+    const turn=clamp(m.steer,-1.9*dt,1.9*dt)
+    m.heading+=turn;m.steer-=turn
+  }
+  const step=m.speed*dt*(m.slow>0&&m.kind!==3 ? .3 : 1)
+  m.x+=Math.cos(m.heading)*step
+  m.y+=Math.sin(m.heading)*step
+  if(!m.inside)return
+  if(m.x<xMin||m.x>xMax){
+    m.x=clamp(m.x,xMin,xMax)
+    m.heading=Math.PI-m.heading;m.steer=0
+  }
+  if(m.y<yMin||m.y>yMax){
+    m.y=clamp(m.y,yMin,yMax)
+    m.heading=-m.heading;m.steer=0
+  }
 }
 function sparks(p,c,n=8){
   for(let i=0;i<n;i++){
@@ -144,8 +177,9 @@ function sparks(p,c,n=8){
     fx.push({x:p.x,y:p.y,vx:v*Math.cos(a),vy:v*Math.sin(a),c,life:.34})
   }
 }
-function wave(p,r,c){
-  fx.push({x:p.x,y:p.y,r,c,life:.16})
+function wave(p,r,c,attack=false){
+  const duration=attack?Math.min(.32,.92/player.rate):.16
+  fx.push({x:p.x,y:p.y,r,c,life:duration,duration,attack})
 }
 function inRange(m,p){
   return Math.max(Math.abs(m.x-p.x),Math.abs(m.y-p.y))<=p.r+m.r
@@ -183,7 +217,7 @@ function pulse(){
   const zone=nova?{x:p.x,y:p.y,r:p.r*2}:p
   const damage=(p.damage+(p.moving>0?p.surge:0))*(Math.random()*100<p.crit?2:1)
   if(nova)shots=shots.filter(s=>Math.max(Math.abs(s.x-p.x),Math.abs(s.y-p.y))>zone.r)
-  wave(p,zone.r,nova?yellow:accent)
+  wave(p,zone.r,nova?yellow:'#fff1cf',true)
   beep(146,.08,'sine',.05)
   let from=null
   for(const m of foes)if(m.hp>0&&inRange(m,zone)){
@@ -209,7 +243,7 @@ function hurt(){
   if(player.safe>0)return
 
   wave(player,42,red)
-  player.hp-=1-player.armor/100;player.safe=1.25;shake=.25;beep(98,.35,'sawtooth',.07);sparks(player,red,18)
+  player.hp-=.5*(1-player.armor/100);player.safe=1.7;shake=.25;beep(98,.35,'sawtooth',.07);sparks(player,red,18)
 }
 function finish(){
   player.hp=0
@@ -222,25 +256,25 @@ function update(dt){
   rankFlash=Math.max(0,rankFlash-dt);p.moving=Math.max(0,p.moving-dt)
   gainXP(dt)
   drops=drops.filter(item=>(item.life-=dt)>0)
-  // Continuous firing costs one hull point per five seconds at any fire rate.
-  p.hp-=dt/5
+  // Continuous firing costs one hull point per ten seconds at any fire rate.
+  p.hp-=dt/10
   if(p.hp<=1e-8)return finish()
   detonate()
   p.safe-=dt;spawnIn-=dt;pulseIn-=dt
   if(age>=nextCore&&!boss){boss=spawn(-Math.PI/2,3);beep(75,.6,'sawtooth')}
   // Separate timers keep the first ten seconds free of shielded enemies.
   if(age+1e-8>=nextBlue){
-    if(!shielded({kind:1})||!foes.some(m=>m.kind===1))spawn(undefined,1)
-    nextBlue+=Math.max(2.5,4.5-sector*.4)
+    if(foes.filter(m=>m.kind===1).length<(data.level[6]?3:1))spawn(undefined,1)
+    nextBlue+=Math.max(3,8*100/p.spawnRate)
   }
   if(age+1e-8>=nextPurple){
-    if(!shielded({kind:2})||!foes.some(m=>m.kind===2))spawn(undefined,2)
-    nextPurple+=Math.max(4,7-sector*.6)
+    if(foes.filter(m=>m.kind===2).length<(data.level[7]?2:1))spawn(undefined,2)
+    nextPurple+=Math.max(5,12*100/p.spawnRate)
   }
   if(spawnIn<=0){
-    if(foes.length<18)spawn()
-    if(!boss&&foes.length<12&&age>6&&Math.random()<.65)spawn()
-    spawnIn=boss?1.7:Math.max(.38,.72-sector*.045-age*.009)
+    const limit=7+data.level[15]+Math.min(4,Math.floor(age/20))
+    if(foes.filter(m=>m.kind===0).length<limit)spawn()
+    spawnIn=Math.max(.6,(3-Math.min(1.1,age*.022))*100/p.spawnRate)
   }
   fx=fx.filter(f=>(f.life-=dt)>0)
   for(const f of fx)if(f.vx!==undefined){f.x+=f.vx*dt;f.y+=f.vy*dt}
@@ -249,14 +283,10 @@ function update(dt){
   for(const m of foes){
     m.blocked=Math.max(0,(m.blocked||0)-dt);m.hit-=dt;m.blade-=dt;m.cool-=dt;m.linked=false
     if(m.hp<=0)continue
-    const angle=Math.atan2(p.y-m.y,p.x-m.x)
-    const distance=dist(m,p)
     m.slow=Math.max(0,(m.slow||0)-dt)
-    const stride=(m.speed+clamp((distance-p.r-18)*.7,0,80))*dt*(m.slow && m.kind!==3 ? .15 : 1)
-    // Ranged enemies strafe once they reach firing distance.
-    const heading=m.kind===2&&distance<150?angle+Math.PI/2:angle
-    m.x+=Math.cos(heading)*stride;m.y+=Math.sin(heading)*stride
-    if(m.kind>=2&&m.cool<=0&&m.x>0&&m.x<W&&m.y>0&&m.y<H){
+    drift(m,dt)
+    if(m.kind>=2&&m.cool<=0&&m.inside){
+      const angle=Math.atan2(p.y-m.y,p.x-m.x)
       const n=m===boss?10:1
       for(let i=0;i<n;i++){
         const a=angle+i*6.283/n
@@ -286,21 +316,16 @@ function field(){
   ctx.save()
   if(data.shake&&shake)ctx.translate(Math.sin(age*92)*shake*14,Math.cos(age*99)*shake*14)
   const p=player
-  corners(p.x,p.y,p.r)
   for(const f of fx){
     ctx.globalAlpha=Math.min(1,f.life*4)
     if(f.line)poly(f.line,null,f.c,3)
-    else if(f.r){
-      const t=f.life/.16
+    else if(f.r&&!f.attack){
+      const t=f.life/f.duration
       ctx.globalAlpha=t
       square(f.x,f.y,9+(f.r-9)*(1-t*t*t),f.c,2)
     }
+    else if(f.attack)continue
     else rect(f.x,f.y,3,3,f.c)
-  }
-  ctx.globalAlpha=1
-  for(const item of drops){
-    if(item.life<2&&Math.floor(item.life*8)%2)continue
-    rect(Math.round(item.x)-dropSize,Math.round(item.y)-dropSize,2*dropSize,2*dropSize,dropColors[item.color])
   }
   ctx.globalAlpha=1
   for(const m of foes){
@@ -317,11 +342,31 @@ function field(){
   }
   for(const s of shots){rect(s.x-4,s.y-4,8,8,red);rect(s.x-2,s.y-2,4,4,snow)}
   for(const o of blades())star(o.x,o.y,11,silver)
-  if(p.safe>0)ctx.globalAlpha=.78+.22*Math.sin(age*20)
-  block(p.x,p.y,bodySize)
+  // Draw the bright leading edge above enemies so the firing instant stays clear.
+  for(const f of fx)if(f.attack){
+    const t=1-f.life/f.duration
+    const radius=bodySize+3+(f.r-bodySize-3)*(1-(1-t)**3)
+    ctx.globalAlpha=Math.min(1,(1-t)*2.2)
+    rect(f.x-radius,f.y-radius,2*radius,2*radius,'#fff4d51c')
+    square(f.x,f.y,radius,accent,6)
+    square(f.x,f.y,radius,f.c,3)
+  }
   ctx.globalAlpha=1
-  rect(p.x-14,p.y+17,28,3,'#482029')
-  rect(p.x-14,p.y+17,28*p.hp/p.maxHP,3,p.hp<=1?red:snow)
+  corners(p.x,p.y,p.r)
+  for(const item of drops){
+    const x=Math.round(item.x),y=Math.round(item.y)
+    // Keep the solid color visible during the expiry warning.
+    const r=item.life<2?dropSize+Math.round(Math.sin(item.life*14)):dropSize
+    rect(x-r-2,y-r-2,2*r+4,2*r+4,ink)
+    rect(x-r,y-r,2*r,2*r,dropColors[item.color])
+  }
+  // The block remains opaque and above every other playfield object.
+  rect(p.x-20,p.y-20,40,40,ink)
+  block(p.x,p.y,bodySize)
+  if(p.safe>0)square(p.x,p.y,bodySize,snow,2)
+  rect(p.x-18,p.y+21,36,5,ink)
+  rect(p.x-17,p.y+22,34,3,'#482029')
+  rect(p.x-17,p.y+22,34*p.hp/p.maxHP,3,p.hp<=1?red:snow)
   ctx.restore()
   xpBar($,topY,rankFlash>0)
 }
@@ -398,7 +443,8 @@ symbols.push(null,null,
   ['A..A..A','..AAA..','.AAAAA.','AAAAAAA','.AAAAA.','..AAA..','A..A..A'],
   ['...A...','..AAA..','.AAAAA.','AA...AA','AAA.AAA','.AAAAA.','..AAA..'],
   ['AAAAAAA','A.....A','A.AAA.A','A.A.A.A','A.AAA.A','A.....A','AAAAAAA'],
-  ['AAAAAAA','.A...A.','..A.A..','...A...','..A.A..','.A...A.','AAAAAAA'])
+  ['AAAAAAA','.A...A.','..A.A..','...A...','..A.A..','.A...A.','AAAAAAA'],
+  ['AA...AA','AA...AA','...A...','..AAA..','...A...','AA...AA','AA...AA'])
 function shop(){
   grid(time)
   const left=wide?W*.28:$,right=wide?W*.72:$
@@ -406,7 +452,7 @@ function shop(){
   if(wide)label('UPGRADES',left,topY,2,accent)
   const end=wide?H*.78:bottomY-22,base=wide?H*.315:end-139
   const first=topY+49,limit=wide?bottomY-23:base-42
-  const layout=[[0],[6,7],[1,3,2,4],[8,9,10,5],[11,12,13,14]]
+  const layout=[[0],[6,15,7],[1,3,2,4],[8,9,10,5],[11,12,13,14]]
   const depth=layout.filter(row=>row.some(available)).length-1
   const gap=Math.min(100,(limit-first)/4)
   const start=Math.round((limit+first-depth*gap)/2)
@@ -493,7 +539,7 @@ function menu(){
 }
 function move(a,userInput=true){
   const before={x:player.x,y:player.y}
-  player.x=clamp(a.x,edge+15,W-edge-15);player.y=clamp(a.y,topY-7,bottomY-12)
+  player.x=clamp(a.x,edge+21,W-edge-21);player.y=clamp(a.y,topY+26,bottomY-18)
   if(userInput&&mode==='run'&&(before.x!==player.x||before.y!==player.y)){
     player.moving=.18
     collect(before,player)
@@ -534,6 +580,7 @@ window.onresize=()=>{
     for(const obj of [player,...foes,...shots,...drops,...blasts]){
       obj.x*=W/w;obj.y*=H/h
     }
+    for(const m of foes)m.inside=false
     move(player,false);fx=[]
   }
 }

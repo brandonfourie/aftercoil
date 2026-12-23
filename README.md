@@ -3,20 +3,21 @@
 An offline portrait and landscape arcade game for iPhone (iOS 16+). Move the gray square, dodge shapes and projectiles, and destroy the core in each of five sectors.
 
 - Drag anywhere to steer. Options offers direct touch, CRT, sound and shake toggles.
-- Tap with two fingers to pause. The bar under the block is health. Firing drains one point every five seconds, so your first breach lasts up to 15 seconds. Hits shorten it.
-- Floating corners show the automatic pulse area. Starting pulses deal 3 damage. The opening wave has six red squares. Larger blue squares first enter between 10 and 20 seconds and purple squares after 40. Standard red squares have 10 HP, shown by the remaining red fill.
-- Move over matching red, blue or purple squares to bank them. Drops expire after eight seconds and blink during the final two. Standing still never collects them.
+- Tap with two fingers to pause. The bar under the block is health. Firing drains one point every ten seconds, so your first breach lasts up to 30 seconds. Hits cost half a point before armor.
+- Floating corners show the automatic pulse area. Starting pulses deal 3 damage. The opening wave has two red squares that drift and bounce independently of the player. Larger blue squares first enter between 10 and 20 seconds and purple squares after 40. Standard red squares have 10 HP, shown by the remaining red fill.
+- Move over matching red, blue or purple squares to bank them. Drops expire after ten seconds and pulse during the final two. Standing still never collects them.
 - Stay alive to earn XP. Each level automatically banks one yellow square. XP and currency persist across breaches.
 - When health runs out, the results show what you collected this round. Choose Upgrade to spend your balance, or Breach to start again. Destroying a core unlocks the next sector and lets the current run continue.
 
 ## Upgrade paths
 
-Select a node and tap its price. A yellow dot marks an affordable upgrade. Power starts at 1/50. The first purchase costs two red squares, increases damage and opens two paths. Each rank costs more than the last.
+Select a node and tap its price. A yellow dot marks an affordable upgrade. Power starts at 1/50. The first purchase costs two red squares, increases damage and opens three paths. Each rank costs more than the last.
 
 | Path | Effect |
 | --- | --- |
+| Spawn | Each rank adds 20% of the base spawn rate. Ten ranks triple the starting rate. Enemies keep the same speed. |
 | Pierce → Speed → Surge → Critical | Hit blue squares, fire faster, deal extra damage while moving and unlock double-damage pulses. |
-| Pierce → Health → Armor → Siphon | Add five seconds of health per rank, reduce incoming damage by up to 60%, then heal by collecting drops. |
+| Pierce → Health → Armor → Siphon | Add ten seconds of health per rank, reduce incoming damage by up to 60%, then heal by collecting drops. |
 | Phase → Range → Blast → Nova | Hit purple squares, enlarge the square, detonate defeated enemies, then periodically double the pulse radius and clear nearby shots. |
 | Phase → Chain → Orbit → Salvage | Link attacks, add orbiting blades and extend drop lifetime. |
 
