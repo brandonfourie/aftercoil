@@ -39,7 +39,7 @@ function buy(i){
 let player,age,foes,shots,fx,spawnIn,earned,kills,boss,shake,pulseIn,drag=null
 function stats(level=data.level){
   const [d,f,r,h,z,b]=level
-  return [3+d,+(2+f*.6).toFixed(1),65+r*9,3+h,z,b,level[6],level[7]]
+  return [3+d,+(2+f*.6).toFixed(1),32+r*6,3+h,z,b,level[6],level[7]]
 }
 function launch(){
   const [damage,rate,r,hp,links,blades]=stats()
@@ -80,7 +80,7 @@ function hit(m,amount){
     return
   }
   wave(m,m.r+15,m.kind===1?blue:m.kind===2?violet:snow)
-  m.hp=Math.max(0,m.hp-amount);m.hit=.08
+  m.hp=Math.max(0,m.hp-amount);m.hit=.08;m.slow=.4
   if(m.hp<=0){
     const value=[1,2,4,38][m.kind]*(sector+1)
     kills++;earned+=value;data.cash+=value
@@ -143,7 +143,8 @@ function update(dt){
     if(m.hp<=0)continue
     const angle=Math.atan2(p.y-m.y,p.x-m.x)
     const distance=dist(m,p)
-    const stride=(m.speed+clamp((distance-p.r-18)*.7,0,80))*dt
+    m.slow=Math.max(0,(m.slow||0)-dt)
+    const stride=(m.speed+clamp((distance-p.r-18)*.7,0,80))*dt*(m.slow && m.kind!==3 ? .15 : 1)
     // Ranged enemies strafe once they reach firing distance.
     const heading=m.kind===2&&distance<150?angle+Math.PI/2:angle
     m.x+=Math.cos(heading)*stride;m.y+=Math.sin(heading)*stride
@@ -228,9 +229,9 @@ function home(){
   const y=H*(wide?.55:.398)
   const a=time*1.6%1
   ctx.globalAlpha=(1-a)*.85
-  square(x,y,21+80*Math.sqrt(a),accent,3)
+  square(x,y,18+40*Math.sqrt(a),accent,3)
   ctx.globalAlpha=1
-  corners(x,y,79)
+  corners(x,y,58)
   block(x,y,18)
   for(const [dx,dy,k] of [[58,-36,0],[304,-55,1],[86,55,2],[336,37,0]]){
     enemy(x+(dx-195)*(wide?.8:1)+Math.cos(time+dx)*5,y+dy+Math.sin(time+dx)*9,k)
