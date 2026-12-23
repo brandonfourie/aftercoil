@@ -1,19 +1,38 @@
 let $=W/2
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+// Name, prerequisite, max rank, base cost, currency, yellow cost, stat label.
 const upgrades=[
-  ['POWER',-1,6,12],
-  ['SPEED',6,7,15],
-  ['RANGE',7,6,10],
-  ['HULL',6,5,18],
-  ['CHAIN',7,4,36],
-  ['ORBIT',4,3,48],
-  ['PIERCE',0,1,16],
-  ['PHASE',0,1,22]
+  ['POWER',-1,50,2,0,0,'DAMAGE'],
+  ['SPEED',6,7,6,0,0,'PULSES/S'],
+  ['RANGE',7,6,6,0,0,'RADIUS'],
+  ['HEALTH',6,12,4,0,0,'HEALTH'],
+  ['CHAIN',7,4,3,2,0,'TARGETS'],
+  ['ORBIT',4,3,4,2,1,'BLADES'],
+  ['PIERCE',0,1,3,0,0,'BLUE'],
+  ['PHASE',0,1,4,0,0,'PURPLE'],
+  ['SURGE',1,4,2,1,1,'MOVE DMG'],
+  ['ARMOR',3,10,4,0,1,'BLOCK %'],
+  ['BLAST',2,5,8,0,1,'KILL RADIUS'],
+  ['CRITICAL',8,4,6,1,2,'CRIT %'],
+  ['SIPHON',9,4,10,0,2,'HEAL EVERY'],
+  ['NOVA',10,4,6,2,2,'PULSE GAP'],
+  ['SALVAGE',5,3,5,2,1,'DROP LIFE']
 ]
+const yellow='#ffda47',colors=[red,blue,violet,yellow]
+const emptyWallet=()=>[0,0,0,0]
 const names=['DUSK','STATIC','ECLIPSE','MIRAGE','NOVA']
-const fresh=()=>({cash:0,level:upgrades.map(()=>0),unlocked:0,best:0,crt:true,sound:true,shake:true,relative:true})
+const fresh=()=>({wallet:emptyWallet(),xp:0,rank:1,level:upgrades.map(()=>0),unlocked:0,best:0,crt:true,sound:true,shake:true,relative:true})
 let data=fresh()
 try{Object.assign(data,JSON.parse(localStorage.aftercoil||'{}'))}catch{}
+// Preserve chips from the single-currency version.
+if('cash' in data){
+  data.wallet[0]+=data.cash
+  delete data.cash
+}
+if(!data.version){
+  data.level[0]=(data.level[0]||0)+1
+  data.version=2
+}
 data.level=upgrades.map((_,i)=>data.level[i]||0)
 function save(){
   try{localStorage.aftercoil=JSON.stringify(data)}
@@ -27,24 +46,82 @@ function beep(f=490,d=.07,type='square',vol=.035){
   g.gain.value=vol;g.gain.exponentialRampToValueAtTime(.0001,t+d)
   o.connect(g);g.connect(audio.destination);o.start();o.stop(t+d)
 }
-function show(m){mode=m;buttons=[];drag=null}
-function price(i){return Math.round(upgrades[i][3]*1.63**data.level[i])}
+let shopBack='home'
+function show(m){
+  if(m==='shop')shopBack=mode
+  if(mode==='run')save()
+  mode=m;buttons=[];drag=null
+}
+function price(i){
+  const level=data.level[i]-(i===0?1:0)
+  return upgrades[i][3]+level+Math.floor(level*level/(i===0?32:5))
+}
 let selected=0
-function available(i){return i===0||data.level[upgrades[i][1]]>0}
+function available(i){const parent=upgrades[i][1];return i===0||data.level[parent]>(parent===0?1:0)}
+function canBuy(i){
+  const [, ,max,,color,stars]=upgrades[i]
+  return available(i)&&data.level[i]<max&&data.wallet[color]>=price(i)&&data.wallet[3]>=stars
+}
 function buy(i){
-  if(!available(i))return
-  if(data.level[i]>=upgrades[i][2]||price(i)>data.cash){beep(115);return}
-  data.cash-=price(i);data.level[i]++;save();beep(1160,.22)
+  if(!canBuy(i)){beep(115);return}
+  data.wallet[upgrades[i][4]]-=price(i)
+  data.wallet[3]-=upgrades[i][5]
+  data.level[i]++;save();beep(1160,.22)
 }
 let player,age,foes,shots,fx,spawnIn,earned,kills,boss,shake,pulseIn,drag=null
+let drops,blasts,cores,nextCore,rankFlash
 function stats(level=data.level){
-  const [d,f,r,h,z,b]=level
-  return [3+d,+(2+f*.6).toFixed(1),32+r*6,3+h,z,b,level[6],level[7]]
+  const [d,f,r,h,z,b,pierce,phase,surge,armor,blast,crit,siphon,nova,salvage]=level
+  return [2+d,+(2+f*.6).toFixed(1),32+r*6,3+h,z,b,pierce,phase,surge,armor*6,
+    blast?32+blast*12:0,crit*10,siphon?16-siphon*2:0,nova?10-nova:0,8+salvage*3]
+}
+function xpGoal(){return Math.min(24,6+(data.rank-1)*2)}
+function gainXP(dt){
+  data.xp+=dt
+  while(data.xp+1e-8>=xpGoal()){
+    data.xp=Math.max(0,data.xp-xpGoal())
+    data.rank++;data.wallet[3]++;earned[3]++;rankFlash=1.3
+    save();beep(1320,.24,'triangle',.15)
+  }
+}
+function drop(m){
+  const color=m.kind===3?0:m.kind
+  drops.push({x:clamp(m.x,edge+15,W-edge-15),y:clamp(m.y,topY-7,bottomY-12),
+    color,value:(m.kind===3?12:1)*(sector+1),life:player.dropLife})
+}
+// Sweep the moving block over each square, even between sparse touch events.
+function crossed(a,b,item){
+  let min=0,max=1
+  for(const axis of ['x','y']){
+    const delta=b[axis]-a[axis],offset=item[axis]-a[axis]
+    if(!delta){if(Math.abs(offset)>14)return false;continue}
+    const near=(offset-14)/delta,far=(offset+14)/delta
+    min=Math.max(min,Math.min(near,far))
+    max=Math.min(max,Math.max(near,far))
+  }
+  return min<=max
+}
+function collect(from,to){
+  let count=0
+  drops=drops.filter(item=>{
+    if(!crossed(from,to,item))return true
+    earned[item.color]+=item.value;data.wallet[item.color]+=item.value
+    count++;player.harvest++
+    if(player.siphon&&player.harvest%player.siphon===0){
+      player.hp=Math.min(player.maxHP,player.hp+1)
+      wave(to,22,snow)
+    }
+    sparks(item,colors[item.color],4)
+    return false
+  })
+  if(count){save();beep(850,.085,'triangle',.12)}
 }
 function launch(){
-  const [damage,rate,r,hp,links,blades]=stats()
-  player={x:$,y:H*.6,hp,r,damage,rate,links,blades,safe:1}
-  age=earned=kills=shake=pulseIn=0;spawnIn=.5;boss=null
+  const [damage,rate,r,hp,links,blades,,,surge,armor,blast,crit,siphon,nova,dropLife]=stats()
+  player={x:$,y:H*.6,hp,maxHP:hp,r,damage,rate,links,blades,safe:1,
+    surge,armor,blast,crit,siphon,nova,dropLife,harvest:0,pulses:0,moving:0}
+  age=kills=shake=pulseIn=rankFlash=cores=0;spawnIn=.5;boss=null;nextCore=30
+  earned=emptyWallet();drops=[];blasts=[]
   shots=[];fx=[];foes=[]
   show('run');beep(790,.3,'sawtooth')
   for(let i=0;i<8;i++)spawn(i*Math.PI/4)
@@ -82,28 +159,41 @@ function hit(m,amount){
   wave(m,m.r+15,m.kind===1?blue:m.kind===2?violet:snow)
   m.hp=Math.max(0,m.hp-amount);m.hit=.08;m.slow=.4
   if(m.hp<=0){
-    const value=[1,2,4,38][m.kind]*(sector+1)
-    kills++;earned+=value;data.cash+=value
-    data.best=Math.max(data.best,kills);save()
+    drop(m);kills++
+    if(player.blast)blasts.push({x:m.x,y:m.y,r:player.blast})
+    data.best=Math.max(data.best,kills)
     sparks(m,silver);sparks(m,red,4);beep(240+Math.random()*180,.095,'triangle',.095)
+  }
+}
+// Resolve each generation of kill blasts on its own frame, without recursion.
+function detonate(){
+  const pending=blasts;blasts=[]
+  for(const blast of pending){
+    wave(blast,blast.r,yellow)
+    for(const m of foes)if(m.hp>0&&inRange(m,blast))hit(m,player.damage*2)
   }
 }
 function pulse(){
   const p=player
-  wave(p,p.r,accent)
+  p.pulses++
+  const nova=p.nova&&p.pulses%p.nova===0
+  const zone=nova?{x:p.x,y:p.y,r:p.r*2}:p
+  const damage=(p.damage+(p.moving>0?p.surge:0))*(Math.random()*100<p.crit?2:1)
+  if(nova)shots=shots.filter(s=>Math.max(Math.abs(s.x-p.x),Math.abs(s.y-p.y))>zone.r)
+  wave(p,zone.r,nova?yellow:accent)
   beep(146,.08,'sine',.05)
   let from=null
-  for(const m of foes)if(m.hp>0&&inRange(m,p)){
-    hit(m,p.damage)
+  for(const m of foes)if(m.hp>0&&inRange(m,zone)){
+    hit(m,damage)
     if(shielded(m))continue
     if(m.kind===1)fx.push({line:[p.x,p.y,m.x,m.y],life:.11,c:blue})
     from=m
   }
   for(let i=0;from&&i<p.links;i++){
-    const next=foes.find(m=>m.hp>0&&!shielded(m)&&!inRange(m,p)&&dist(from,m)<135&&!m.linked)
+    const next=foes.find(m=>m.hp>0&&!shielded(m)&&!inRange(m,zone)&&dist(from,m)<135&&!m.linked)
     if(!next)break
     fx.push({line:[from.x,from.y,(from.x+next.x)/2+12,(from.y+next.y)/2-8,next.x,next.y],life:.14,c:silver})
-    next.linked=true;hit(next,p.damage);from=next
+    next.linked=true;hit(next,damage);from=next
   }
 }
 function blades(){
@@ -114,21 +204,30 @@ function blades(){
 }
 function hurt(){
   if(player.safe>0)return
+
   wave(player,42,red)
-  player.hp--;player.safe=1.25;shake=.25;beep(98,.35,'sawtooth',.07);sparks(player,red,18)
+  player.hp-=1-player.armor/100;player.safe=1.25;shake=.25;beep(98,.35,'sawtooth',.07);sparks(player,red,18)
 }
-function finish(win){
-  if(win&&sector===data.unlocked&&sector<4)data.unlocked++
-  save();show(win?'win':'loss');beep(win?990:92,.5)
+function finish(){
+  player.hp=0
+  show('loss');beep(92,.5)
 }
 function update(dt){
-  age+=dt;shake=Math.max(0,shake-dt)
   const p=player
+  if(p.hp<=0)return finish()
+  age+=dt;shake=Math.max(0,shake-dt)
+  rankFlash=Math.max(0,rankFlash-dt);p.moving=Math.max(0,p.moving-dt)
+  gainXP(dt)
+  drops=drops.filter(item=>(item.life-=dt)>0)
+  // Continuous firing costs one hull point per five seconds at any fire rate.
+  p.hp-=dt/5
+  if(p.hp<=1e-8)return finish()
+  detonate()
   p.safe-=dt;spawnIn-=dt;pulseIn-=dt
-  if(age>=30&&!boss){boss=spawn(-Math.PI/2,3);beep(75,.6,'sawtooth')}
+  if(age>=nextCore&&!boss){boss=spawn(-Math.PI/2,3);beep(75,.6,'sawtooth')}
   if(spawnIn<=0){
     if(!boss&&foes.length<16&&age>5)spawn()
-    let kind=age>15&&Math.random()<.22?2:age>6&&Math.random()<.34?1:0
+    let kind=age>9&&Math.random()<.22?2:age>4&&Math.random()<.34?1:0
     // A single shielded scout of each type can follow the player.
     if(shielded({kind})&&foes.some(m=>m.kind===kind))kind=0
     spawn(undefined,kind)
@@ -165,8 +264,13 @@ function update(dt){
     if(dist(s,p)<14){hurt();return false}
     return (s.life-=dt)>0&&s.x>0&&s.x<W&&s.y>0&&s.y<H
   })
-  if(boss&&boss.hp<=0)finish(true)
-  else if(p.hp<=0)finish(false)
+  if(boss&&boss.hp<=0){
+    cores++;boss=null;nextCore=age+30
+    if(sector===data.unlocked&&sector<4)data.unlocked++
+    save();beep(990,.4)
+  }
+  if(p.hp<=0)finish()
+  else if(Math.floor(age)!==Math.floor(age-dt))save()
 }
 function field(){
   grid(age)
@@ -185,6 +289,15 @@ function field(){
     else rect(f.x,f.y,3,3,f.c)
   }
   ctx.globalAlpha=1
+  for(const item of drops){
+    const color=colors[item.color]
+    ctx.globalAlpha=item.life<2?.55+.4*Math.sin(item.life*14):1
+    halo(item.x,item.y,14,color+'66')
+    rect(item.x-5,item.y-5,10,10,ink)
+    rect(item.x-4,item.y-4,8,8,color)
+    rect(item.x-3,item.y-3,3,2,snow)
+  }
+  ctx.globalAlpha=1
   for(const m of foes){
     enemy(m.x,m.y,m.kind,m.hp/m.max,m.hit>0)
     if(shielded(m)){
@@ -198,18 +311,28 @@ function field(){
   if(p.safe>0)ctx.globalAlpha=.78+.22*Math.sin(age*20)
   block(p.x,p.y,10)
   ctx.globalAlpha=1
-  for(let i=0;i<p.hp;i++)rect(p.x+i*5-p.hp*2.5,p.y+15,4,3,p.hp===1?red:snow)
+  rect(p.x-14,p.y+15,28,3,'#482029')
+  rect(p.x-14,p.y+15,28*p.hp/p.maxHP,3,p.hp<=1?red:snow)
   ctx.restore()
+  xpBar($,topY,rankFlash>0)
+}
+function xpBar(x,y,flash=false){
+  label('LV '+data.rank,x-71,y,1.5,yellow,1)
+  rect(x-60,y-2,134,5,'#383530')
+  rect(x-60,y-2,134*data.xp/xpGoal(),5,yellow)
+  if(flash){
+    rect(x+86,y-4,8,8,yellow)
+    label('+1',x+100,y,1.5,yellow,-1)
+  }
 }
 function zone(x,y,w,h,action){buttons.push({x,y,w,h,action})}
 const icons={
   play:['A.....','AAA...','AAAAA.','AAAAAA','AAAAA.','AAA...','A.....'],
-  up:['...A...','..AAA..','.AAAAA.','AAAAAAA','..AAA..','..AAA..','..AAA..'],
+  up:['..AAA..','..AAA..','...A...','.AAAAA.','.A...A.','AAA.AAA','AAA.AAA'],
   set:['.A.....','AAAAAAA','.A.....','.....A.','AAAAAAA','.....A.'],
   prev:['...A','..AA','.AAA','AAAA','.AAA','..AA','...A'],
   next:['A...','AA..','AAA.','AAAA','AAA.','AA..','A...']
 }
-icons.up=['..AAA..','..AAA..','...A...','.AAAAA.','.A...A.','AAA.AAA','AAA.AAA']
 function button(y,title,action,primary=false,icon='',x=$){
   const c=primary?ink:snow
   panel(x-133,y-25,266,50,primary?accent:'#161616',primary?accent:'#363636',3)
@@ -217,13 +340,16 @@ function button(y,title,action,primary=false,icon='',x=$){
   label(title,x,y,2.4,c,0,1.6)
   zone(x-137,y-28,274,57,action)
 }
-function balance(y){
-  gem(W-edge-50-String(data.cash).length*12,y)
-  label(data.cash,W-edge-28,y,2,silver,1)
+function balance(x,y,wallet=data.wallet){
+  wallet.forEach((count,i)=>{
+    const a=x+(i-1.5)*71
+    rect(a-23,y-5,10,10,colors[i])
+    label(count,a-6,y,count>=1000?1.4:1.8,snow,-1)
+  })
 }
 function home(){
   grid(time)
-  balance(topY)
+  balance(wide?W*.72:$,topY)
   const x=wide?W*.28:$,right=wide?W*.72:$
   logo(H*.19,x)
   const y=H*(wide?.55:.398)
@@ -243,9 +369,9 @@ function home(){
     zone(x+i*90-25,sy-24,50,48,()=>{sector+=i})
   }
   const center=H*(wide?.53:.739),step=wide?68:Math.min(68,H*.098)
-  button(center-step,'PLAY',launch,true,'play',right)
+  button(center-step,'BREACH',launch,true,'play',right)
   button(center,'UPGRADES',()=>show('shop'),false,'up',right)
-  if(data.level.some((v,i)=>available(i)&&v<upgrades[i][2]&&price(i)<=data.cash))rect(right+100,center-3,6,6,silver)
+  if(data.level.some((v,i)=>canBuy(i)))rect(right+100,center-3,6,6,silver)
   button(center+step,'OPTIONS',()=>{back='home';show('options')},false,'set',right)
 }
 const symbols=[
@@ -256,18 +382,29 @@ const symbols=[
   ['....AAA','....A.A','....AAA','...A...','AAA....','A.A....','AAA....'],
   ['..AAA..','.A...A.','A.....A','A..A..A','A.....A','.A...AA','..AAAAA']
 ]
+symbols.push(null,null,
+  ['...A...','..AA...','.AAAAA.','..AAA..','.AAAAA.','...AA..','...A...'],
+  ['.AAAAA.','A.....A','A.AAA.A','A..A..A','.A.A.A.','..AAA..','...A...'],
+  ['A..A..A','.A...A.','..AAA..','A.A.A.A','..AAA..','.A...A.','A..A..A'],
+  ['A..A..A','..AAA..','.AAAAA.','AAAAAAA','.AAAAA.','..AAA..','A..A..A'],
+  ['...A...','..AAA..','.AAAAA.','AA...AA','AAA.AAA','.AAAAA.','..AAA..'],
+  ['AAAAAAA','A.....A','A.AAA.A','A.A.A.A','A.AAA.A','A.....A','AAAAAAA'],
+  ['AAAAAAA','.A...A.','..A.A..','...A...','..A.A..','.A...A.','AAAAAAA'])
 function shop(){
   grid(time)
-  label('UPGRADES',edge+28,topY,2,accent,-1);balance(topY)
-  const end=wide?H*.765:bottomY-22,base=wide?H*.345:end-120
   const left=wide?W*.28:$,right=wide?W*.72:$
-  const first=topY+57,limit=wide?bottomY-18:base-48
-  const depth=available(5)?3:available(1)||available(2)?2:available(6)?1:0
-  const gap=Math.min(116,(limit-first)/3)
+  balance(right,topY)
+  if(wide)label('UPGRADES',left,topY,2,accent)
+  const end=wide?H*.78:bottomY-22,base=wide?H*.315:end-139
+  const first=topY+49,limit=wide?bottomY-23:base-42
+  const layout=[[0],[6,7],[1,3,2,4],[8,9,10,5],[11,12,13,14]]
+  const depth=layout.filter(row=>row.some(available)).length-1
+  const gap=Math.min(100,(limit-first)/4)
   const start=Math.round((limit+first-depth*gap)/2)
-  const nodes=[[left,start],[left-135,start+2*gap],[left+45,start+2*gap],
-    [left-45,start+2*gap],[left+135,start+2*gap],[left+135,start+3*gap],
-    [left-90,start+gap],[left+90,start+gap]]
+  const nodes=[]
+  layout.forEach((row,j)=>row.forEach((i,col)=>{
+    nodes[i]=[left+(col-(row.length-1)/2)*320/row.length,start+gap*j]
+  }))
   nodes.forEach(([x,y],i)=>{
     if(!i||!available(i))return
     const [a,b]=nodes[upgrades[i][1]]
@@ -278,27 +415,37 @@ function shop(){
   })
   nodes.forEach(([x,y],i)=>{
     if(!available(i))return
-    const active=selected===i,owned=data.level[i]>0
-    rect(x-25,y-25,50,50,active?accent:owned?'#a62a31':'#565656')
-    rect(x-22,y-22,44,44,active?accent:'#101010')
-    if(i>=6)enemy(x,y,i-5)
-    else sprite(symbols[i],x,y,4,{A:active?ink:owned?accent:snow})
-    if(data.cash>=price(i)&&data.level[i]<upgrades[i][2])rect(x+19,y-27,9,9,silver)
-    zone(x-34,y-34,68,68,()=>selected=i)
+    const active=selected===i,owned=data.level[i]>(i===0?1:0)
+    const r=gap<65?21:25
+    rect(x-r,y-r,r*2,r*2,active?snow:owned?accent:'#565656')
+    rect(x-r+3,y-r+3,2*r-6,2*r-6,active?'#4e151b':'#101010')
+    if(i===6||i===7)enemy(x,y,i-5)
+    else sprite(symbols[i],x,y,3,{A:active?snow:owned?accent:silver})
+    if(canBuy(i))rect(x+r-6,y-r-2,8,8,yellow)
+    zone(x-32,y-gap/2,64,gap,()=>selected=i)
   })
-  const i=selected,[name,,max]=upgrades[i],done=data.level[i]>=max,can=!done&&data.cash>=price(i)
+  const i=selected,[name,,max,,color,stars,stat]=upgrades[i],done=data.level[i]>=max,can=canBuy(i)
   const next=[...data.level];next[i]++
-  const x=right-148
-  panel(x,base,296,77,'#141414','#343434',3)
-  label(name,x+14,base+23,2,snow,-1)
-  const value=i>=6?(done?'ON':'OFF > ON'):stats()[i]+(done?'':' > '+stats(next)[i])
-  label(value,x+14,base+49,1.8,i===6?blue:i===7?violet:accent,-1)
-  for(let j=0;j<max;j++)rect(x+14+j*15,base+64,12,3,j<data.level[i]?accent:'#424242')
-  rect(x+168,base+13,113,51,can?accent:'#262626')
-  if(!done)gem(x+187,base+39)
-  label(done?'MAX':price(i),x+(done?224:237),base+39,2,can?ink:done?accent:silver)
-  zone(x+160,base,136,77,()=>buy(selected))
-  button(end,'BACK',()=>show('home'),false,'',right)
+  const x=right-154
+  panel(x,base,308,94,'#141414','#343434',3)
+  label(name,x+14,base+22,2,snow,-1)
+  label(data.level[i]+'/'+max,x+167,base+22,1.5,muted,1)
+  label(stat,x+14,base+48,1.45,muted,-1)
+  const value=max===1?(done?'ON':'OFF > ON'):stats()[i]+(done?'':' > '+stats(next)[i])
+  label(value,x+14,base+72,1.8,i===6?blue:i===7?violet:snow,-1)
+  panel(x+184,base+12,111,70,can?'#402024':'#1a1a1a',can?accent:'#333333',3)
+  if(done)label('MAX',x+240,base+47,2,accent)
+  else{
+    const y=base+(stars?34:47)
+    rect(x+204,y-5,10,10,colors[color])
+    label(price(i),x+226,y,2,data.wallet[color]>=price(i)?snow:muted,-1)
+    if(stars){
+      rect(x+204,y+21,10,10,yellow)
+      label(stars,x+226,y+26,2,data.wallet[3]>=stars?snow:muted,-1)
+    }
+  }
+  zone(x+174,base,134,94,()=>buy(selected))
+  button(end,'BACK',()=>show(shopBack),false,'',right)
 }
 function menu(){
   if(mode==='shop')return shop()
@@ -324,18 +471,24 @@ function menu(){
     action(y+68,'OPTIONS',()=>{back='pause';show('options')})
     action(y+136,'EXIT',()=>show('home'))
   }else{
-    const win=mode==='win',next=win&&sector<4
-    const y=wide?H/2-55:mid-144,z=wide?H/2-68:mid+50
-    label(win?'CLEAR':'GAME OVER',left,y,4,win?snow:red)
-    label('KILLS '+kills+'   BEST '+data.best,left,y+60,2,snow)
-    gem(left-47,y+111);label('+'+earned,left-25,y+111,2.6,silver,-1)
-    action(z,next?'NEXT':'RETRY',()=>{if(next)sector++;launch()},true)
-    action(z+68,'UPGRADES',()=>{if(next)sector++;show('shop')})
-    action(z+136,'MENU',()=>{if(next)sector++;show('home')})
+    const y=wide?H/2-78:mid-144,z=wide?H/2-68:mid+50
+    label(cores?'CORE CLEAR':'BREACH END',left,y,3.3,cores?snow:red)
+    label(Math.floor(age)+'S   '+kills+' KILLS',left,y+45,1.8,muted)
+    balance(left,y+95,earned)
+    xpBar(left,y+139)
+    const advance=()=>{if(cores&&sector<4)sector++}
+    action(z,'BREACH',()=>{advance();launch()},true)
+    action(z+68,'UPGRADE',()=>show('shop'))
+    action(z+136,'MENU',()=>{advance();show('home')})
   }
 }
-function move(a){
+function move(a,userInput=true){
+  const before={x:player.x,y:player.y}
   player.x=clamp(a.x,edge+15,W-edge-15);player.y=clamp(a.y,topY-7,bottomY-12)
+  if(userInput&&mode==='run'&&(before.x!==player.x||before.y!==player.y)){
+    player.moving=.18
+    collect(before,player)
+  }
 }
 screenCanvas.onpointerdown=e=>{
   if(!audio&&window.AudioContext)audio=new AudioContext()
@@ -369,10 +522,10 @@ window.onresize=()=>{
   const w=W,h=H
   resize();$=W/2;drag=null
   if(player){
-    for(const obj of [player,...foes,...shots]){
+    for(const obj of [player,...foes,...shots,...drops,...blasts]){
       obj.x*=W/w;obj.y*=H/h
     }
-    move(player);fx=[]
+    move(player,false);fx=[]
   }
 }
 let last=0

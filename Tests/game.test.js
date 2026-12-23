@@ -2,10 +2,10 @@ const test=require('node:test')
 const assert=require('node:assert/strict')
 const {readFileSync}=require('node:fs')
 const vm=require('node:vm')
-function setup(){
+function setup(saved={}){
   const context=vm.createContext({
     window:{},document:{},screenCanvas:{setPointerCapture(){}},
-    point:e=>e,localStorage:{},requestAnimationFrame(){},
+    point:e=>e,localStorage:{aftercoil:JSON.stringify(saved)},requestAnimationFrame(){},
     H:844,W:390,edge:0,blue:'blue',violet:'violet',topY:50,bottomY:810,snow:'snow',red:'red',accent:'accent',silver:'silver'
   })
   const run=code=>vm.runInContext(code,context)
@@ -15,14 +15,19 @@ function setup(){
 test('pulses reward a kill once and purchases survive a restart',()=>{
   const run=setup()
   run('launch();foes=[];let enemy=spawn(0);enemy.x=player.x;enemy.y=player.y;for(let i=0;i<5;i++)pulse()')
-  assert.equal(run('data.cash'),1)
+  assert.equal(run('data.wallet[0]'),0)
+  assert.equal(run('drops.length'),1)
+  run('move(player); update(.1)')
+  assert.equal(run('data.wallet[0]'),0)
+  run('move({x:player.x+1,y:player.y})')
+  assert.equal(run('data.wallet[0]'),1)
   run('buy(0)')
   assert.equal(run('stats()[0]'),3)
-  run('data.cash=12;buy(0);launch()')
+  run('data.wallet[0]=2;buy(0);launch()')
   assert.equal(run('player.damage'),4)
-  assert.equal(run('JSON.parse(localStorage.aftercoil).cash'),0)
-  run('data.cash=1e6;for(let i=0;i<20;i++)buy(0)')
-  assert.equal(run('player.damage===4&&data.level[0]===6'),true)
+  assert.equal(run('JSON.parse(localStorage.aftercoil).wallet[0]'),0)
+  run('data.wallet[0]=1e6;for(let i=0;i<60;i++)buy(0)')
+  assert.equal(run('player.damage===4&&data.level[0]===50'),true)
 })
 test('relative touch, clamping, two-finger pause, and resume',()=>{
   const run=setup()
@@ -37,15 +42,15 @@ test('relative touch, clamping, two-finger pause, and resume',()=>{
 test('boss arrival and all sector unlocks are bounded',()=>{
   const run=setup()
   run(`for(sector=0;sector<5;sector++){
-    launch();player.safe=60
+    launch();player.safe=60;player.hp=100
     for(let frame=0;frame<1810;frame++)update(1/60)
     if(!boss)throw Error('no core')
     hit(boss,9999);update(.01)
-    if(mode!=='win'||data.unlocked!==Math.min(4,sector+1))throw Error('bad unlock')
+    if(mode!=='run'||cores!==1||data.unlocked!==Math.min(4,sector+1))throw Error('bad unlock')
   }`)
   assert.equal(run('JSON.parse(localStorage.aftercoil).unlocked'),4)
 })
-test('damage cooldown protects hull and loss preserves chips',()=>{
+test('damage cooldown protects hull and loss ends the round',()=>{
   const run=setup()
   run('launch();player.safe=0;hurt();hurt()')
   assert.equal(run('player.hp'),2)
@@ -55,12 +60,12 @@ test('damage cooldown protects hull and loss preserves chips',()=>{
 })
 test('upgrades stay hidden and unpurchasable until their parent is bought',()=>{
   const run=setup()
-  run('data.cash=100;buy(1)')
-  assert.equal(run('data.cash'),100)
+  run('data.wallet[0]=100;buy(1)')
+  assert.equal(run('data.wallet[0]'),100)
   assert.equal(run('upgrades.filter((_,i)=>available(i)).length'),1)
   run('buy(0)')
   assert.equal(run('upgrades.filter((_,i)=>available(i)).length'),3)
-  run('buy(7);buy(4)')
+  run('data.wallet[2]=3;buy(7);buy(4)')
   assert.equal(run('available(5)&&!available(3)'),true)
 })
 test('square blast reaches corners and emits one short wave per impact',()=>{
@@ -74,7 +79,7 @@ test('square blast reaches corners and emits one short wave per impact',()=>{
 })
 test('blue and purple shields block all damage until their own attack unlocks',()=>{
   const run=setup()
-  run('launch();data.cash=100;buy(0);let blueEnemy=spawn(0,1),purpleEnemy=spawn(0,2);hit(blueEnemy,999);hit(purpleEnemy,999)')
+  run('launch();data.wallet[0]=100;buy(0);let blueEnemy=spawn(0,1),purpleEnemy=spawn(0,2);hit(blueEnemy,999);hit(purpleEnemy,999)')
   assert.equal(run('kills'),0)
   run('buy(6);hit(blueEnemy,999);hit(purpleEnemy,999)')
   assert.equal(run('kills'),1)
@@ -98,7 +103,7 @@ test('14 point enemy retains its outline and has exactly 7 of 10 interior rows a
 })
 test('compact range only grows after buying its branch and starting a new flight',()=>{
   const run=setup()
-  run('launch();data.cash=1000;buy(2)')
+  run('launch();data.wallet[0]=1000;buy(2)')
   assert.equal(run('player.r*2'),64)
   assert.equal(run('stats()[2]'),32)
   run('buy(0);buy(7);buy(2)')
@@ -108,4 +113,83 @@ test('compact range only grows after buying its branch and starting a new flight
   assert.equal(run('fx[0].r'),38)
   run('for(let i=0;i<8;i++)buy(2)')
   assert.equal(run('stats()[2]'),68)
+})
+test('swept movement picks up each color once and expires unclaimed items',()=>{
+  const run=setup()
+  run(`launch();foes=[];spawnIn=100;player.safe=30
+    for(let kind=0;kind<3;kind++)drop({x:player.x+30+kind*22,y:player.y,kind})
+    move({x:player.x+112,y:player.y});move({x:195,y:player.y})
+    drop({x:240,y:player.y,kind:2})
+    for(let i=0;i<161;i++)update(.05)
+    move({x:300,y:player.y})`)
+  assert.equal(run('earned.join()'),'1,1,1,1')
+  assert.equal(run('drops.length'),0)
+  assert.equal(run('JSON.parse(localStorage.aftercoil).wallet.join()'),'1,1,1,1')
+})
+test('XP persists across breaches and each level grants one yellow item',()=>{
+  const run=setup()
+  run('launch();gainXP(5);finish();launch();gainXP(10)')
+  assert.equal(run('data.rank'),3)
+  assert.equal(run('data.xp'),1)
+  assert.equal(run('earned[3]'),2)
+  run('finish();launch()')
+  assert.equal(run('earned[3]'),0)
+  assert.equal(run('data.wallet[3]'),2)
+})
+test('unupgraded firing drains health in 15 seconds, while health and armor extend survival',()=>{
+  const run=setup()
+  run('launch();player.safe=60;for(let i=0;i<899;i++)update(1/60)')
+  assert.equal(run('mode'),'run')
+  run('update(1/60)')
+  assert.equal(run('mode'),'loss')
+  run('data.wallet[0]=100;buy(0);buy(6);buy(3);buy(9);launch();player.safe=0;hurt()')
+  assert.equal(run('player.maxHP'),4)
+  assert.equal(run('player.hp'),3.06)
+})
+test('blast requires yellow and red, causes secondary explosions, and respects shields',()=>{
+  const run=setup()
+  run('data.wallet[0]=100;buy(0);buy(7);buy(2);buy(10)')
+  assert.equal(run('data.level[10]'),0)
+  run(`data.wallet[3]=1;buy(10);launch();foes=[]
+    const a=spawn(0),b=spawn(0),c=spawn(0,1)
+    a.x=100;b.x=136;c.x=142
+    b.hp=5
+    hit(a,20);detonate();detonate()`)
+  assert.equal(run('data.wallet[3]'),0)
+  assert.equal(run('b.hp'),0)
+  assert.equal(run('c.hp'),18)
+  assert.equal(run('drops.length'),2)
+})
+test('Power has 50 ranks, strictly increasing prices and a hard cap',()=>{
+  const run=setup()
+  assert.equal(run('data.level[0]'),1)
+  run('data.wallet[0]=1e5;for(let i=0;i<49;i++){const before=price(0);buy(0);if(price(0)<=before)throw Error("price")}')
+  assert.equal(run('data.level[0]'),50)
+  assert.equal(run('canBuy(0)'),false)
+})
+test('old saves keep damage, unlocks and chips through migration and reload',()=>{
+  const run=setup({cash:25,level:[2,0,0,0,0,0,1,0]})
+  run('save()')
+  const reload=setup(JSON.parse(run('localStorage.aftercoil')))
+  assert.equal(reload('stats()[0]'),5)
+  assert.equal(reload('available(3)'),true)
+  assert.equal(reload('data.wallet.join()'),'25,0,0,0')
+})
+test('Nova reaches outside the standard footprint and erases only nearby shots',()=>{
+  const run=setup()
+  run(`data.level[13]=1;launch();foes=[]
+    let m=spawn(0);m.x=player.x+56;m.y=player.y
+    shots=[{x:m.x,y:m.y},{x:0,y:0}]
+    for(let i=0;i<8;i++)pulse()`)
+  assert.equal(run('m.hp'),10)
+  run('pulse()')
+  assert.equal(run('m.hp'),7)
+  assert.equal(run('shots.length'),1)
+})
+test('Siphon heals on the pickup threshold and never exceeds max health',()=>{
+  const run=setup()
+  run(`data.level[12]=4;launch();player.hp=2.5
+    for(let i=0;i<8;i++)drop({...player,kind:0})
+    move({x:194,y:player.y})`)
+  assert.equal(run('player.hp'),3)
 })

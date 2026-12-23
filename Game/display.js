@@ -96,7 +96,7 @@ function star(x,y,s,c){
   poly([x,y-s,x+s*.23,y-s*.22,x+s*.85,y,x+s*.23,y+s*.22,x,y+s,x-s*.23,y+s*.22,x-s*.85,y,x-s*.23,y-s*.22],c)
 }
 // Five-bit rows for a deliberately square arcade face.
-const glyphs={}
+const glyphs={'%':[17,2,2,4,8,8,17]}
 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-./:!?<>'.split('').forEach((k,i)=>{
   glyphs[k]=[
   'ehhhvhh','uhhuhhu','fgggggf','uhhhhhu','vgguggv','vgguggg','fggnhhf','hhhvhhh',
@@ -135,9 +135,6 @@ function block(x,y,s){
   x=Math.round(x);y=Math.round(y)
   rect(x-s,y-s,s*2,s*2,'#d9d9d9')
   sprite(['..a..','.aaa.','aa.aa'],x,y,Math.floor(s/4),{a:ink})
-}
-function gem(x,y,s=2){
-  sprite(['..aaa..','.abbba.','abwwwba','abbbbba','.abbba.','..aaa..'],x,y,s,{a:'#888888',b:silver,w:snow})
 }
 function corners(x,y,r){
   for(const dx of [-1,1])for(const dy of [-1,1]){
