@@ -27,7 +27,7 @@ final class GameController: UIViewController, WKNavigationDelegate {
 
     override func loadView() {
         game.isOpaque = false
-        game.backgroundColor = UIColor(red: 0.035, green: 0.027, blue: 0.102, alpha: 1)
+        game.backgroundColor = .black
         game.scrollView.contentInsetAdjustmentBehavior = .never
         game.scrollView.isScrollEnabled = false
         game.scrollView.bounces = false

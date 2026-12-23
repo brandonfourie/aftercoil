@@ -1,16 +1,20 @@
-const $=195, clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+let $=W/2
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const upgrades=[
   ['POWER',-1,8,12],
-  ['SPEED',0,7,15],
-  ['RANGE',0,6,10],
-  ['HULL',1,5,18],
-  ['CHAIN',2,4,36],
-  ['ORBIT',4,3,48]
+  ['SPEED',6,7,15],
+  ['RANGE',7,6,10],
+  ['HULL',6,5,18],
+  ['CHAIN',7,4,36],
+  ['ORBIT',4,3,48],
+  ['PIERCE',0,1,16],
+  ['PHASE',0,1,22]
 ]
 const names=['DUSK','STATIC','ECLIPSE','MIRAGE','NOVA']
-const fresh=()=>({cash:0,level:[0,0,0,0,0,0],unlocked:0,best:0,crt:true,sound:true,shake:true,relative:true})
+const fresh=()=>({cash:0,level:upgrades.map(()=>0),unlocked:0,best:0,crt:true,sound:true,shake:true,relative:true})
 let data=fresh()
 try{Object.assign(data,JSON.parse(localStorage.aftercoil||'{}'))}catch{}
+data.level=upgrades.map((_,i)=>data.level[i]||0)
 function save(){
   try{localStorage.aftercoil=JSON.stringify(data)}
   catch{ /* Keep the current session playable when storage is unavailable. */ }
@@ -35,7 +39,7 @@ function buy(i){
 let player,age,foes,shots,fx,spawnIn,earned,kills,boss,shake,pulseIn,drag=null
 function stats(level=data.level){
   const [d,f,r,h,z,b]=level
-  return [1+d,+(2+f*.6).toFixed(1),65+r*9,3+h,z,b]
+  return [1+d,+(2+f*.6).toFixed(1),65+r*9,3+h,z,b,level[6],level[7]]
 }
 function launch(){
   const [damage,rate,r,hp,links,blades]=stats()
@@ -67,27 +71,39 @@ function wave(p,r,c){
 function inRange(m,p){
   return Math.max(Math.abs(m.x-p.x),Math.abs(m.y-p.y))<=p.r+m.r
 }
+function shielded(m){
+  return (m.kind===1&&!data.level[6])||(m.kind===2&&!data.level[7])
+}
 function hit(m,amount){
   if(m.hp<=0)return
-  wave(m,m.r+15,snow)
+  if(shielded(m)){
+    m.blocked=.2
+    return
+  }
+  wave(m,m.r+15,m.kind===1?blue:m.kind===2?violet:snow)
   m.hp-=amount;m.hit=.08
   if(m.hp<=0){
     const value=[1,2,4,38][m.kind]*(sector+1)
     kills++;earned+=value;data.cash+=value
     data.best=Math.max(data.best,kills);save()
-    sparks(m,gold);sparks(m,pink,4);beep(240+Math.random()*180,.095,'triangle',.095)
+    sparks(m,silver);sparks(m,red,4);beep(240+Math.random()*180,.095,'triangle',.095)
   }
 }
 function pulse(){
   const p=player
-  wave(p,p.r,ice)
+  wave(p,p.r,accent)
   beep(146,.08,'sine',.05)
   let from=null
-  for(const m of foes)if(m.hp>0&&inRange(m,p)){hit(m,p.damage);from=m}
+  for(const m of foes)if(m.hp>0&&inRange(m,p)){
+    hit(m,p.damage)
+    if(shielded(m))continue
+    if(m.kind===1)fx.push({line:[p.x,p.y,m.x,m.y],life:.11,c:blue})
+    from=m
+  }
   for(let i=0;from&&i<p.links;i++){
-    const next=foes.find(m=>m.hp>0&&!inRange(m,p)&&dist(from,m)<135&&!m.linked)
+    const next=foes.find(m=>m.hp>0&&!shielded(m)&&!inRange(m,p)&&dist(from,m)<135&&!m.linked)
     if(!next)break
-    fx.push({line:[from.x,from.y,(from.x+next.x)/2+12,(from.y+next.y)/2-8,next.x,next.y],life:.14,c:gold})
+    fx.push({line:[from.x,from.y,(from.x+next.x)/2+12,(from.y+next.y)/2-8,next.x,next.y],life:.14,c:silver})
     next.linked=true;hit(next,p.damage);from=next
   }
 }
@@ -99,8 +115,8 @@ function blades(){
 }
 function hurt(){
   if(player.safe>0)return
-  wave(player,42,pink)
-  player.hp--;player.safe=1.25;shake=.25;beep(98,.35,'sawtooth',.07);sparks(player,pink,18)
+  wave(player,42,red)
+  player.hp--;player.safe=1.25;shake=.25;beep(98,.35,'sawtooth',.07);sparks(player,red,18)
 }
 function finish(win){
   if(win&&sector===data.unlocked&&sector<4)data.unlocked++
@@ -112,8 +128,11 @@ function update(dt){
   p.safe-=dt;spawnIn-=dt;pulseIn-=dt
   if(age>=30&&!boss){boss=spawn(0,1,3);beep(75,.6,'sawtooth')}
   if(spawnIn<=0){
-    if(!boss&&foes.length<22)spawn(Math.random()*6.283,0,age>9?1:0)
-    spawn(undefined,0,age>15&&Math.random()<.22?2:age>6&&Math.random()<.34?1:0)
+    if(!boss&&foes.length<22)spawn()
+    let kind=age>15&&Math.random()<.22?2:age>6&&Math.random()<.34?1:0
+    // A single shielded scout of each type can follow the player.
+    if(shielded({kind})&&foes.some(m=>m.kind===kind))kind=0
+    spawn(undefined,0,kind)
     spawnIn=boss?1.35:Math.max(.26,.62-sector*.055-age*.009)
   }
   fx=fx.filter(f=>(f.life-=dt)>0)
@@ -121,7 +140,7 @@ function update(dt){
   if(pulseIn<=0){pulseIn+=1/p.rate;pulse()}
   const orbs=blades()
   for(const m of foes){
-    m.hit-=dt;m.blade-=dt;m.cool-=dt;m.linked=false
+    m.blocked=Math.max(0,(m.blocked||0)-dt);m.hit-=dt;m.blade-=dt;m.cool-=dt;m.linked=false
     if(m.hp<=0)continue
     const angle=Math.atan2(p.y-m.y,p.x-m.x)
     if(m.kind!==2||dist(m,p)>155){
@@ -165,15 +184,22 @@ function field(){
   ctx.globalAlpha=1
   for(const m of foes){
     enemy(m.x,m.y,m.kind,m.hit>0)
+    if(shielded(m)){
+      const c=m.kind===1?blue:violet
+      sprite(['.aaa.','a...a','aaaaa','aa.aa','aaaaa'],m.x,m.y-m.r-8,2,{a:c})
+      if(m.blocked)square(m.x,m.y,m.r+4,c)
+    }
     if(m===boss){
       rect(m.x-32,m.y-43,64,4,'#572236')
-      rect(m.x-32,m.y-43,64*m.hp/m.max,4,pink)
+      rect(m.x-32,m.y-43,64*m.hp/m.max,4,red)
     }
   }
-  for(const s of shots){rect(s.x-4,s.y-4,8,8,pink);rect(s.x-2,s.y-2,4,4,snow)}
-  for(const o of blades())star(o.x,o.y,11,gold)
-  if(p.safe<=0||Math.sin(age*28)>-.25)block(p.x,p.y,9)
-  for(let i=0;i<p.hp;i++)rect(p.x+i*5-p.hp*2.5,p.y+15,4,3,p.hp===1?pink:ice)
+  for(const s of shots){rect(s.x-4,s.y-4,8,8,red);rect(s.x-2,s.y-2,4,4,snow)}
+  for(const o of blades())star(o.x,o.y,11,silver)
+  if(p.safe>0)ctx.globalAlpha=.78+.22*Math.sin(age*20)
+  block(p.x,p.y,9)
+  ctx.globalAlpha=1
+  for(let i=0;i<p.hp;i++)rect(p.x+i*5-p.hp*2.5,p.y+15,4,3,p.hp===1?red:snow)
   ctx.restore()
 }
 function zone(x,y,w,h,action){buttons.push({x,y,w,h,action})}
@@ -185,41 +211,42 @@ const icons={
   next:['A...','AA..','AAA.','AAAA','AAA.','AA..','A...']
 }
 icons.up=['..AAA..','..AAA..','...A...','.AAAAA.','.A...A.','AAA.AAA','AAA.AAA']
-function button(y,title,action,primary=false,icon=''){
+function button(y,title,action,primary=false,icon='',x=$){
   const c=primary?ink:snow
-  panel(62,y-25,266,50,primary?ice:'#161f26',primary?ice:'#33434c',3)
-  if(icon)sprite(icons[icon],92,y,2,{A:primary?ink:ice})
-  label(title,$,y,2.4,c,0,1.6)
-  zone(58,y-28,274,57,action)
+  panel(x-133,y-25,266,50,primary?accent:'#161616',primary?accent:'#363636',3)
+  if(icon)sprite(icons[icon],x-103,y,2,{A:primary?ink:accent})
+  label(title,x,y,2.4,c,0,1.6)
+  zone(x-137,y-28,274,57,action)
 }
 function balance(y){
-  gem(340-String(data.cash).length*12,y)
-  label(data.cash,362,y,2,gold,1)
+  gem(W-edge-50-String(data.cash).length*12,y)
+  label(data.cash,W-edge-28,y,2,silver,1)
 }
 function home(){
   grid(time)
   balance(topY)
-  logo(H*.19)
-  const y=H*.398
+  const x=wide?W*.28:$,right=wide?W*.72:$
+  logo(H*.19,x)
+  const y=H*(wide?.55:.398)
   const a=time*1.6%1
   ctx.globalAlpha=(1-a)*.85
-  square($,y,21+80*Math.sqrt(a),ice,3)
+  square(x,y,21+80*Math.sqrt(a),accent,3)
   ctx.globalAlpha=1
-  block($,y,18)
-  for(const [x,dy,k] of [[58,-36,0],[304,-55,1],[86,55,2],[336,37,0]]){
-    enemy(x+Math.cos(time+x)*5,y+dy+Math.sin(time+x)*9,k)
+  block(x,y,18)
+  for(const [dx,dy,k] of [[58,-36,0],[304,-55,1],[86,55,2],[336,37,0]]){
+    enemy(x+(dx-195)*(wide?.8:1)+Math.cos(time+dx)*5,y+dy+Math.sin(time+dx)*9,k)
   }
-  const sy=H*.55
-  label('0'+(sector+1)+'  '+names[sector],$,sy,1.8,muted,0,1.5)
+  const sy=H*(wide?.859:.55)
+  label('0'+(sector+1)+'  '+names[sector],x,sy,1.8,muted,0,1.5)
   for(const i of [-1,1])if(i<0?sector>0:sector<data.unlocked){
-    sprite(icons[i<0?'prev':'next'],$+i*90,sy,2,{A:ice})
-    zone($+i*90-25,sy-24,50,48,()=>{sector+=i})
+    sprite(icons[i<0?'prev':'next'],x+i*90,sy,2,{A:accent})
+    zone(x+i*90-25,sy-24,50,48,()=>{sector+=i})
   }
-  const center=H*.739,step=Math.min(68,H*.098)
-  button(center-step,'PLAY',launch,true,'play')
-  button(center,'UPGRADES',()=>show('shop'),false,'up')
-  if(data.level.some((v,i)=>available(i)&&v<upgrades[i][2]&&price(i)<=data.cash))rect(295,center-3,6,6,gold)
-  button(center+step,'OPTIONS',()=>{back='home';show('options')},false,'set')
+  const center=H*(wide?.53:.739),step=wide?68:Math.min(68,H*.098)
+  button(center-step,'PLAY',launch,true,'play',right)
+  button(center,'UPGRADES',()=>show('shop'),false,'up',right)
+  if(data.level.some((v,i)=>available(i)&&v<upgrades[i][2]&&price(i)<=data.cash))rect(right+100,center-3,6,6,silver)
+  button(center+step,'OPTIONS',()=>{back='home';show('options')},false,'set',right)
 }
 const symbols=[
   ['...AA..','..AA...','.AA....','AAAAAAA','....AA.','...AA..','..AA...'],
@@ -231,16 +258,20 @@ const symbols=[
 ]
 function shop(){
   grid(time)
-  label('UPGRADES',28,topY,2,ice,-1);balance(topY)
-  const end=bottomY-22,base=end-120,first=topY+65
-  const depth=available(5)?3:available(3)||available(4)?2:available(1)?1:0
-  const gap=Math.min(116,(base-first-58)/3)
-  const start=Math.round((base+first-58-depth*gap)/2)
-  const nodes=[[$,start],[99,start+gap],[291,start+gap],[99,start+2*gap],[291,start+2*gap],[291,start+3*gap]]
+  label('UPGRADES',edge+28,topY,2,accent,-1);balance(topY)
+  const end=wide?H*.765:bottomY-22,base=wide?H*.345:end-120
+  const left=wide?W*.28:$,right=wide?W*.72:$
+  const first=topY+57,limit=wide?bottomY-18:base-48
+  const depth=available(5)?3:available(1)||available(2)?2:available(6)?1:0
+  const gap=Math.min(116,(limit-first)/3)
+  const start=Math.round((limit+first-depth*gap)/2)
+  const nodes=[[left,start],[left-135,start+2*gap],[left+45,start+2*gap],
+    [left-45,start+2*gap],[left+135,start+2*gap],[left+135,start+3*gap],
+    [left-90,start+gap],[left+90,start+gap]]
   nodes.forEach(([x,y],i)=>{
     if(!i||!available(i))return
     const [a,b]=nodes[upgrades[i][1]]
-    const c=data.level[i]?ice:'#485961'
+    const c=data.level[i]?accent:'#484848'
     rect(a-2,b,4,gap/2,c)
     rect(Math.min(a,x)-2,b+gap/2-2,Math.abs(x-a)+4,4,c)
     rect(x-2,b+gap/2,4,gap/2,c)
@@ -248,56 +279,63 @@ function shop(){
   nodes.forEach(([x,y],i)=>{
     if(!available(i))return
     const active=selected===i,owned=data.level[i]>0
-    rect(x-25,y-25,50,50,active?ice:owned?'#52a78e':'#52616e')
-    rect(x-22,y-22,44,44,active?ice:'#111b21')
-    sprite(symbols[i],x,y,4,{A:active?ink:owned?ice:snow})
-    if(data.cash>=price(i)&&data.level[i]<upgrades[i][2])rect(x+19,y-27,9,9,gold)
+    rect(x-25,y-25,50,50,active?accent:owned?'#a62a31':'#565656')
+    rect(x-22,y-22,44,44,active?accent:'#101010')
+    if(i>=6)enemy(x,y,i-5)
+    else sprite(symbols[i],x,y,4,{A:active?ink:owned?accent:snow})
+    if(data.cash>=price(i)&&data.level[i]<upgrades[i][2])rect(x+19,y-27,9,9,silver)
     zone(x-34,y-34,68,68,()=>selected=i)
   })
   const i=selected,[name,,max]=upgrades[i],done=data.level[i]>=max,can=!done&&data.cash>=price(i)
   const next=[...data.level];next[i]++
-  panel(23,base,344,77,'#141e25','#32434b',3)
-  label(name,39,base+23,2,snow,-1)
-  label(stats()[i]+(done?'':' > '+stats(next)[i]),39,base+49,1.8,ice,-1)
-  for(let j=0;j<max;j++)rect(39+j*15,base+64,12,3,j<data.level[i]?ice:'#465662')
-  rect(226,base+13,128,51,can?ice:'#28343d')
-  if(!done)gem(250,base+39)
-  label(done?'MAX':price(i),done?290:302,base+39,2,can?ink:done?ice:gold)
-  zone(220,base,146,77,()=>buy(selected))
-  button(end,'BACK',()=>show('home'))
+  const x=right-148
+  panel(x,base,296,77,'#141414','#343434',3)
+  label(name,x+14,base+23,2,snow,-1)
+  const value=i>=6?(done?'ON':'OFF > ON'):stats()[i]+(done?'':' > '+stats(next)[i])
+  label(value,x+14,base+49,1.8,i===6?blue:i===7?violet:accent,-1)
+  for(let j=0;j<max;j++)rect(x+14+j*15,base+64,12,3,j<data.level[i]?accent:'#424242')
+  rect(x+168,base+13,113,51,can?accent:'#262626')
+  if(!done)gem(x+187,base+39)
+  label(done?'MAX':price(i),x+(done?224:237),base+39,2,can?ink:done?accent:silver)
+  zone(x+160,base,136,77,()=>buy(selected))
+  button(end,'BACK',()=>show('home'),false,'',right)
 }
 function menu(){
   if(mode==='shop')return shop()
   grid(time)
   const end=bottomY-29,mid=(topY+end)/2
+  const left=wide?W*.28:$,right=wide?W*.72:$
+  const action=(y,title,fn,main=false)=>button(y,title,fn,main,'',right)
   if(mode==='options'){
-    label('OPTIONS',$,topY+36,3,ice)
+    label('OPTIONS',left,wide?H*.36:topY+36,3,accent)
     ;[['MOVE','relative'],['CRT','crt'],['SOUND','sound'],['SHAKE','shake']].forEach(([title,key],i)=>{
-      const y=mid-110+i*62
-      panel(30,y-24,330,48,'#161f26','#33434c',3)
-      label(title,46,y,2,snow,-1)
-      label(key==='relative'?(data[key]?'TRACKPAD':'DIRECT'):data[key]?'ON':'OFF',344,y,2,data[key]?ice:muted,1)
-      zone(30,y-28,330,56,()=>{data[key]=!data[key];save()})
+      const y=wide?H/2-93+i*62:mid-110+i*62
+      panel(right-145,y-24,290,48,'#161616','#343434',3)
+      label(title,right-127,y,2,snow,-1)
+      label(key==='relative'?(data[key]?'TRACKPAD':'DIRECT'):data[key]?'ON':'OFF',right+127,y,2,data[key]?accent:muted,1)
+      zone(right-145,y-28,290,56,()=>{data[key]=!data[key];save()})
     })
-    label('PAUSE / TWO FINGERS',$,mid+151,1.7,muted)
-    button(end,'BACK',()=>show(back))
+    label('PAUSE / TWO FINGERS',left,wide?H*.5:mid+151,1.7,muted)
+    button(wide?H*.71:end,'BACK',()=>show(back),false,'',left)
   }else if(mode==='pause'){
-    label('PAUSED',$,mid-119,4,ice)
-    button(mid,'RESUME',()=>show('run'),true)
-    button(mid+68,'OPTIONS',()=>{back='pause';show('options')})
-    button(mid+136,'EXIT',()=>show('home'))
+    label('PAUSED',left,wide?H/2:mid-119,4,accent)
+    const y=wide?H/2-68:mid
+    action(y,'RESUME',()=>show('run'),true)
+    action(y+68,'OPTIONS',()=>{back='pause';show('options')})
+    action(y+136,'EXIT',()=>show('home'))
   }else{
     const win=mode==='win',next=win&&sector<4
-    label(win?'CLEAR':'GAME OVER',$,mid-144,4,win?ice:pink)
-    label('KILLS '+kills+'   BEST '+data.best,$,mid-84,2,snow)
-    gem(148,mid-33);label('+'+earned,170,mid-33,2.6,gold,-1)
-    button(mid+50,next?'NEXT':'RETRY',()=>{if(next)sector++;launch()},true)
-    button(mid+118,'UPGRADES',()=>{if(next)sector++;show('shop')})
-    button(mid+186,'MENU',()=>{if(next)sector++;show('home')})
+    const y=wide?H/2-55:mid-144,z=wide?H/2-68:mid+50
+    label(win?'CLEAR':'GAME OVER',left,y,4,win?snow:red)
+    label('KILLS '+kills+'   BEST '+data.best,left,y+60,2,snow)
+    gem(left-47,y+111);label('+'+earned,left-25,y+111,2.6,silver,-1)
+    action(z,next?'NEXT':'RETRY',()=>{if(next)sector++;launch()},true)
+    action(z+68,'UPGRADES',()=>{if(next)sector++;show('shop')})
+    action(z+136,'MENU',()=>{if(next)sector++;show('home')})
   }
 }
 function move(a){
-  player.x=clamp(a.x,15,W-15);player.y=clamp(a.y,topY-7,bottomY-12)
+  player.x=clamp(a.x,edge+15,W-edge-15);player.y=clamp(a.y,topY-7,bottomY-12)
 }
 screenCanvas.onpointerdown=e=>{
   if(!audio&&window.AudioContext)audio=new AudioContext()
@@ -327,7 +365,16 @@ function pause(){if(mode==='run')show('pause')}
 window.onblur=pause
 document.onvisibilitychange=()=>{if(document.hidden)pause()}
 window.onkeydown=e=>{if(e.key==='Escape')pause()}
-window.onresize=()=>{resize();if(mode==='run')move(player)}
+window.onresize=()=>{
+  const w=W,h=H
+  resize();$=W/2;drag=null
+  if(player){
+    for(const obj of [player,...foes,...shots]){
+      obj.x*=W/w;obj.y*=H/h
+    }
+    move(player);fx=[]
+  }
+}
 let last=0
 function frame(ms){
   const dt=Math.min(.05,(ms-last)/1000);time+=dt;last=ms

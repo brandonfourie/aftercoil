@@ -1,11 +1,11 @@
 # aftercoil
 
-An offline portrait arcade game for iPhone (iOS 16+). Move the mint square, dodge shapes and projectiles, and destroy the core in each of five sectors.
+An offline portrait and landscape arcade game for iPhone (iOS 16+). Move the gray square, dodge shapes and projectiles, and destroy the core in each of five sectors.
 
 - Drag anywhere to steer. Options offers direct touch, CRT, sound and shake toggles.
 - Tap with two fingers to pause. The dots under the block show hull strength.
 - Each automatic square pulse hits everything in its footprint. Defeated shapes pay chips immediately.
-- In Upgrades, select a node and tap the price. Power unlocks Speed and Range. Speed leads to Hull. Range opens Chain, then Orbit.
+- In Upgrades, select a node and tap the price. Power reveals Pierce for blue triangles and Phase for purple rings. A padlock indicates immunity until the matching attack is unlocked. Pierce leads to Speed and Hull. Phase opens Range and Chain. Chain leads to Orbit.
 
 ## iPhone build
 

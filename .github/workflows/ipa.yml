@@ -33,6 +33,9 @@ jobs:
           cp -R DerivedData/Build/Products/Release-iphoneos/Aftercoil.app Payload/
           app=Payload/Aftercoil.app
           plutil -lint "$app/Info.plist"
+          for orientation in Portrait LandscapeLeft LandscapeRight; do
+            plutil -extract UISupportedInterfaceOrientations json -o - "$app/Info.plist" | grep -q "UIInterfaceOrientation$orientation"
+          done
           lipo "$app/Aftercoil" -verify_arch arm64
           for file in index.html display.js game.js; do
             test -s "$app/Game/$file"

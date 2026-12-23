@@ -6,7 +6,7 @@ function setup(){
   const context=vm.createContext({
     window:{},document:{},screenCanvas:{setPointerCapture(){}},
     point:e=>e,localStorage:{},requestAnimationFrame(){},
-    H:844,W:390,topY:50,bottomY:810,snow:'snow',pink:'pink',ice:'ice',gold:'gold'
+    H:844,W:390,edge:0,blue:'blue',violet:'violet',topY:50,bottomY:810,snow:'snow',red:'red',accent:'accent',silver:'silver'
   })
   const run=code=>vm.runInContext(code,context)
   run(readFileSync('Game/game.js','utf8'))
@@ -60,7 +60,7 @@ test('upgrades stay hidden and unpurchasable until their parent is bought',()=>{
   assert.equal(run('upgrades.filter((_,i)=>available(i)).length'),1)
   run('buy(0)')
   assert.equal(run('upgrades.filter((_,i)=>available(i)).length'),3)
-  run('buy(2);buy(4)')
+  run('buy(7);buy(4)')
   assert.equal(run('available(5)&&!available(3)'),true)
 })
 test('square blast reaches corners and emits one short wave per impact',()=>{
@@ -71,4 +71,14 @@ test('square blast reaches corners and emits one short wave per impact',()=>{
   assert.equal(run('fx.filter(f=>f.r).length'),2)
   run('pulseIn=1;update(.17)')
   assert.equal(run('fx.filter(f=>f.r).length'),0)
+})
+test('blue and purple shields block all damage until their own attack unlocks',()=>{
+  const run=setup()
+  run('launch();data.cash=100;buy(0);let blueEnemy=spawn(0,1,1),purpleEnemy=spawn(0,1,2);hit(blueEnemy,999);hit(purpleEnemy,999)')
+  assert.equal(run('kills'),0)
+  run('buy(6);hit(blueEnemy,999);hit(purpleEnemy,999)')
+  assert.equal(run('kills'),1)
+  assert.equal(run('purpleEnemy.hp'),4)
+  run('buy(7);hit(purpleEnemy,999)')
+  assert.equal(run('kills'),2)
 })

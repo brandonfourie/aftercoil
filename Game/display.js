@@ -2,14 +2,18 @@
 const screenCanvas=document.querySelector('canvas'), buffer=document.createElement('canvas')
 const ctx=buffer.getContext('2d',{alpha:false})
 let gl=screenCanvas.getContext('webgl',{alpha:false,antialias:false}), present
-let W,H,topY,bottomY,scale
+let W,H,topY,bottomY,scale,wide,edge
 function resize(){
-  W=390; H=Math.max(620,Math.round(W*innerHeight/innerWidth))
+  wide=innerWidth>innerHeight
+  const ratio=innerWidth/innerHeight
+  W=wide?Math.max(780,Math.round(390*ratio)):390
+  H=Math.max(wide?390:620,Math.round(W/ratio))
   scale=Math.min(2,Math.max(1,devicePixelRatio*innerHeight/H))
   buffer.width=screenCanvas.width=Math.round(W*scale)
   buffer.height=screenCanvas.height=Math.round(H*scale)
   ctx.setTransform(scale,0,0,scale,0,0)
   const css=getComputedStyle(document.getElementById('insets'))
+  edge=wide?Math.max(26,parseFloat(css.paddingLeft)*W/innerWidth+10,parseFloat(css.paddingRight)*W/innerWidth+10):0
   topY=Math.max(32,parseFloat(css.paddingTop)*H/innerHeight+16)
   bottomY=H-Math.max(29,parseFloat(css.paddingBottom)*H/innerHeight+10)
   if(gl)gl.viewport(0,0,buffer.width,buffer.height)
@@ -40,7 +44,7 @@ function setupDisplay(){
       vec2 d=uv*2.-1.;
       vec2 q=uv+crt*.014*d*d.yx*d.yx;
       vec3 c=texture2D(frame,q).rgb;
-      if(any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.))))c=vec3(.035,.051,.071);
+      if(any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.))))c=vec3(.02);
       float scan=.95+.05*cos(q.y*rows*3.141593);
       float edge=1.-.115*dot(d,d);
       gl_FragColor=vec4(c*mix(1.,scan*edge,crt),1.);
@@ -69,7 +73,8 @@ function point(e,crt){
   if(gl&&crt){x+=.014*a*b*b;y+=.014*b*a*a}
   return {x:x*W,y:y*H}
 }
-const ink='#090d12',ice='#79ffcd',snow='#f0f6ee',pink='#ff586c',gold='#ffcd66',violet='#aa94ff',muted='#97a8b0'
+const blue='#459aff'
+const ink='#050505',accent='#ff3744',snow='#e3e3e3',red='#ff3547',silver='#dddddd',violet='#bc70ff',muted='#939393'
 function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(x,y,w,h)}
 function poly(points,c,stroke,width=1){
   ctx.beginPath();ctx.moveTo(points[0],points[1])
@@ -121,24 +126,22 @@ function sprite(rows,x,y,s,palette){
 const stars=Array.from({length:100},(_,i)=>[(i*379.71)%390,(i*.618)%1,1+i%3])
 function grid(t){
   rect(0,0,W,H,ink)
-  for(let i=-10;i<=10;i++)for(let y=(t*3)%20;y<H;y+=20)
-    rect($+i*20,Math.floor(y),2,2,'#192126')
+  for(let i=-Math.ceil(W/40);i<=W/40;i++)for(let y=(t*3)%20;y<H;y+=20)
+    rect($+i*20,Math.floor(y),2,2,'#1c1818')
   for(const [x,f,r] of stars)
-    rect(Math.floor(x),Math.floor((f*H+t*r*4)%H),r,r,'#6c8d9445')
+    rect(Math.floor(x*W/390),Math.floor((f*H+t*r*4)%H),r,r,'#b9b1b133')
 }
 function block(x,y,s){
   x=Math.round(x);y=Math.round(y)
-  halo(x,y,4*s,'#4cffbd36')
-  rect(x-s,y-s,s*2,s*2,ice)
-  rect(x-s,y-s,s*2,s/3,'#defff2')
-  rect(x-s,y+s*.66,s*2,s/3,'#32b595')
+  rect(x-s,y-s,s*2,s*2,'#d9d9d9')
+  sprite(['..a..','.aaa.','aa.aa'],x,y,Math.floor(s/4),{a:ink})
 }
 function gem(x,y,s=2){
-  sprite(['..aaa..','.abbba.','abwwwba','abbbbba','.abbba.','..aaa..'],x,y,s,{a:'#f58254',b:gold,w:snow})
+  sprite(['..aaa..','.abbba.','abwwwba','abbbbba','.abbba.','..aaa..'],x,y,s,{a:'#888888',b:silver,w:snow})
 }
 function enemy(x,y,k,flash=false){
   const r=[8,13,19,34][k]
-  const c=flash?snow:[pink,gold,violet,pink][k]
+  const c=flash?snow:[red,blue,violet,red][k]
   x=Math.round(x);y=Math.round(y)
   halo(x,y,2.7*r,c+'35')
   const art=[
@@ -155,10 +158,10 @@ function square(x,y,r,c,w=2){
   rect(x,y,2*r,w,c);rect(x,y+2*r-w,2*r,w,c)
   rect(x,y+w,w,2*r-2*w,c);rect(x+2*r-w,y+w,w,2*r-2*w,c)
 }
-function logo(y){
-  ctx.save();ctx.translate($,Math.round(y));ctx.scale(1,1.28)
-  label('AFTERCOIL',0,4,6,'#273d41')
+function logo(y,x){
+  ctx.save();ctx.translate(x,Math.round(y));ctx.scale(wide?.85:1,wide?1:1.28)
+  label('AFTERCOIL',0,4,6,'#441117')
   label('AFTER',-159,0,6,snow,-1)
-  label('COIL',21,0,6,ice,-1)
+  label('COIL',21,0,6,accent,-1)
   ctx.restore()
 }
