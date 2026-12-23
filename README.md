@@ -4,7 +4,7 @@ An offline portrait and landscape arcade game for iPhone (iOS 16+). Move the gra
 
 - Drag anywhere to steer. Options offers direct touch, CRT, sound and shake toggles.
 - Tap with two fingers to pause. The bar under the block is health. Firing drains one point every ten seconds, so your first breach lasts up to 30 seconds. Hits cost half a point before armor.
-- A faint square fills the space between the player and the floating corners. Each time it reaches the corners, the pulse fires. Starting pulses deal 3 damage. The opening wave has two red squares that drift and bounce independently of the player. Larger blue squares first enter between 10 and 20 seconds and purple squares after 40. Standard red squares have 10 HP, shown by the remaining red fill.
+- A faint square fills the space between the player and the floating corners. Each time it reaches the corners, the pulse fires. Starting pulses deal 3 damage. One red square enters at the start. Another arrives about every six seconds. Enemies drift slowly and bounce independently of the player. Larger blue squares first enter between 10 and 20 seconds and purple squares after 40. Standard red squares have 10 HP, shown by the remaining red fill.
 - Move over matching red, blue or purple squares to bank them. Drops expire after ten seconds and pulse during the final two. Standing still never collects them.
 - Stay alive to earn XP. Each level automatically banks one yellow square. XP and currency persist across breaches.
 - When health runs out, the results show what you collected this round. Choose Upgrade to spend your balance, or Breach to start again. Destroying a core unlocks the next sector and lets the current run continue.

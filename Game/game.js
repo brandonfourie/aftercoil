@@ -125,20 +125,22 @@ function launch(){
   player={x:$,y:H*.6,hp,maxHP:hp,r,damage,rate,links,blades,safe:2,spawnRate,
     surge,armor,blast,crit,siphon,nova,dropLife,harvest:0,pulses:0,moving:0}
   age=kills=shake=rankFlash=cores=0; pulseIn=1/rate
-  spawnIn=3*100/spawnRate;boss=null;nextCore=30;nextBlue=10+Math.random()*10;nextPurple=40
+  spawnIn=6*100/spawnRate;boss=null;nextCore=30;nextBlue=10+Math.random()*10;nextPurple=40
   earned=emptyWallet();drops=[];blasts=[]
   shots=[];fx=[];foes=[]
   show('run');beep(790,.3,'sawtooth')
   const entry=(W>H?Math.PI/2:0)+(Math.random()-.5)*.65
-  spawn(entry);spawn(entry+Math.PI)
+  spawn(entry+(Math.random()<.5?0:Math.PI))
 }
 function spawn(angle=Math.random()*Math.PI*2,kind=0){
   const dx=Math.cos(angle),dy=Math.sin(angle)
   const r=[7,13,18,32][kind]*enemyScale
   const d=Math.min(($+r+1)/Math.abs(dx),(H/2+r+1)/Math.abs(dy))
   const hp=Math.ceil([10,18,28,160][kind]*(1+sector*.28+sector**2*.025))
-  const m={x:$+dx*d,y:H/2+dy*d,kind,hp,max:hp,r,
-    speed:[16,17,13,11][kind]*(1+sector*.04),cool:1.3,hit:0,blade:0,
+  // Start with the leading edge visible, including on devices with a notch.
+  const m={x:clamp($+dx*d,edge-r+3,W-edge+r-3),
+    y:clamp(H/2+dy*d,topY+12-r+3,bottomY+r-3),kind,hp,max:hp,r,
+    speed:[8,9,7,6][kind]*(1+sector*.04),cool:1.3,hit:0,blade:0,
     heading:angle+Math.PI,turnIn:0,inside:false,steer:0}
   foes.push(m);return m
 }
@@ -266,16 +268,16 @@ function update(dt){
   // Separate timers keep the first ten seconds free of shielded enemies.
   if(age+1e-8>=nextBlue){
     if(foes.filter(m=>m.kind===1).length<(data.level[6]?3:1))spawn(undefined,1)
-    nextBlue+=Math.max(3,8*100/p.spawnRate)
+    nextBlue+=Math.max(4,13*100/p.spawnRate)
   }
   if(age+1e-8>=nextPurple){
     if(foes.filter(m=>m.kind===2).length<(data.level[7]?2:1))spawn(undefined,2)
-    nextPurple+=Math.max(5,12*100/p.spawnRate)
+    nextPurple+=Math.max(6,18*100/p.spawnRate)
   }
   if(spawnIn<=0){
-    const limit=7+data.level[15]+Math.min(4,Math.floor(age/20))
+    const limit=3+data.level[15]+Math.min(2,Math.floor(age/30))
     if(foes.filter(m=>m.kind===0).length<limit)spawn()
-    spawnIn=Math.max(.6,(3-Math.min(1.1,age*.022))*100/p.spawnRate)
+    spawnIn=(6-Math.min(2,Math.max(0,age-12)*.04))*100/p.spawnRate
   }
   fx=fx.filter(f=>(f.life-=dt)>0)
   for(const f of fx)if(f.vx!==undefined){f.x+=f.vx*dt;f.y+=f.vy*dt}
