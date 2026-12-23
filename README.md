@@ -3,10 +3,10 @@
 An offline portrait and landscape arcade game for iPhone (iOS 16+). Move the gray square, dodge shapes and projectiles, and destroy the core in each of five sectors.
 
 - Drag anywhere to steer. Options offers direct touch, CRT, sound and shake toggles.
-- Tap with two fingers to pause. The bar under the block is health. Firing drains one point every ten seconds, so your first breach lasts up to 30 seconds. Hits cost half a point before armor.
+- Tap with two fingers to pause. The red bar at the top shows health. Each segment represents one point. Firing drains one point every ten seconds, so your first breach lasts up to 30 seconds. Hits cost half a point before armor.
 - A faint square fills the space between the player and the floating corners. Each time it reaches the corners, the pulse fires. Starting pulses deal 3 damage every 1.8 seconds. Each Speed rank cuts 0.1 seconds off the interval, reaching 1.1 seconds at rank 7. Two or three red squares enter from random points offscreen. The starting spawn interval is four seconds. If the field stays empty for two seconds, a replacement enters and the normal timer restarts. Enemies drift slowly and bounce independently of the player. Larger blue squares first enter between 10 and 20 seconds and purple squares after 40. Standard red squares have 10 HP, shown by the remaining red fill.
 - Move over matching red, blue or purple squares to bank them. Drops expire after ten seconds and pulse during the final two. Standing still never collects them.
-- Stay alive to earn XP. Each level automatically banks one yellow square. XP and currency persist across breaches.
+- The yellow bar tracks XP. Each kill earns 2 XP and each drop you collect earns 1 XP, regardless of its value. The first level takes 30 XP. Each new level costs 6 more XP, up to 120. Each level automatically banks one yellow square. XP and currency persist across breaches.
 - When health runs out, the results show what you collected this round. Choose Upgrade to spend your balance, or Breach to start again. Destroying a core unlocks the next sector and lets the current run continue.
 
 ## Upgrade paths

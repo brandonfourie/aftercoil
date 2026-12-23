@@ -36,6 +36,12 @@ if(!data.version){
   data.level[0]=(data.level[0]||0)+1
   data.version=2
 }
+// Convert the old survival timer once, keeping the completed fraction.
+if(data.version===2){
+  const previousGoal=Math.min(24,6+(data.rank-1)*2)
+  data.xp=Math.min(xpGoal()-1,Math.round(data.xp/previousGoal*xpGoal()))
+  data.version=3
+}
 data.level=upgrades.map((_,i)=>data.level[i]||0)
 function save(){
   try{localStorage.aftercoil=JSON.stringify(data)}
@@ -78,14 +84,15 @@ function stats(level=data.level){
   return [2+d,(18-f)/10,32+r*6,3+h,z,b,pierce,phase,surge,armor*6,
     blast?32+blast*12:0,crit*10,siphon?16-siphon*2:0,nova?10-nova:0,10+salvage*3,100+20*level[15]]
 }
-function xpGoal(){return Math.min(24,6+(data.rank-1)*2)}
-function gainXP(dt){
-  data.xp+=dt
-  while(data.xp+1e-8>=xpGoal()){
-    data.xp=Math.max(0,data.xp-xpGoal())
+function xpGoal(){return Math.min(120,30+(data.rank-1)*6)}
+function gainXP(points){
+  data.xp+=points
+  while(data.xp>=xpGoal()){
+    data.xp-=xpGoal()
     data.rank++;data.wallet[3]++;earned[3]++;rankFlash=1.3
-    save();beep(1320,.24,'triangle',.15)
+    beep(1320,.24,'triangle',.15)
   }
+  save()
 }
 function drop(m){
   const color=m.kind===3?0:m.kind
@@ -118,7 +125,7 @@ function collect(from,to){
     sparks(item,colors[item.color],4)
     return false
   })
-  if(count){save();beep(850,.085,'triangle',.12)}
+  if(count){gainXP(count);beep(850,.085,'triangle',.12)}
 }
 function launch(){
   const [damage,interval,r,hp,links,blades,,,surge,armor,blast,crit,siphon,nova,dropLife,spawnRate]=stats()
@@ -211,6 +218,7 @@ function hit(m,amount){
     drop(m);kills++
     if(player.blast)blasts.push({x:m.x,y:m.y,r:player.blast})
     data.best=Math.max(data.best,kills)
+    gainXP(2)
     sparks(m,silver);sparks(m,red,4);beep(240+Math.random()*180,.095,'triangle',.095)
   }
 }
@@ -266,7 +274,6 @@ function update(dt){
   if(p.hp<=0)return finish()
   age+=dt;shake=Math.max(0,shake-dt)
   rankFlash=Math.max(0,rankFlash-dt);p.moving=Math.max(0,p.moving-dt)
-  gainXP(dt)
   drops=drops.filter(item=>(item.life-=dt)>0)
   // Continuous firing costs one hull point per ten seconds at any fire rate.
   p.hp-=dt/10
@@ -334,7 +341,6 @@ function update(dt){
     save();beep(990,.4)
   }
   if(p.hp<=0)finish()
-  else if(Math.floor(age)!==Math.floor(age-dt))save()
 }
 function chargeRadius(p){
   const progress=clamp(1-pulseIn/p.interval,0,1)
@@ -402,20 +408,29 @@ function field(){
   rect(p.x-20,p.y-20,40,40,ink)
   block(p.x,p.y,bodySize)
   if(p.safe>0)square(p.x,p.y,bodySize,snow,2)
-  rect(p.x-18,p.y+21,36,5,ink)
-  rect(p.x-17,p.y+22,34,3,'#482029')
-  rect(p.x-17,p.y+22,34*p.hp/p.maxHP,3,p.hp<=1?red:snow)
   ctx.restore()
-  xpBar($,topY,rankFlash>0)
+  statusBars(p)
 }
-function xpBar(x,y,flash=false){
-  label('LV '+data.rank,x-71,y,1.5,yellow,1)
-  rect(x-60,y-2,134,5,'#383530')
-  rect(x-60,y-2,134*data.xp/xpGoal(),5,yellow)
-  if(flash){
-    rect(x+86,y-4,8,8,yellow)
-    label('+1',x+100,y,1.5,yellow,-1)
+const heart=['.aa.aa.','aaaaaaa','aaaaaaa','.aaaaa.','..aaa..','...a...']
+function statusBars(p){
+  const y=topY,width=wide?172:116,x=$-width-38
+  const hp=clamp(p.hp/p.maxHP,0,1)
+  sprite(heart,x-17,y,2,{a:red})
+  rect(x-2,y-6,width+4,12,ink)
+  rect(x,y-4,width,8,'#542028')
+  rect(x,y-4,width*hp,8,hp<=.25?'#ff876d':red)
+  for(let i=1;i<p.maxHP;i++)rect(x+Math.round(i*width/p.maxHP)-1,y-4,2,8,ink)
+  xpBar($+50,y,width)
+  if(rankFlash>0){
+    rect($+width+13,y+13,8,8,yellow)
+    label('+1',$+width+28,y+17,1.5,yellow,-1)
   }
+}
+function xpBar(x,y,width){
+  label('LV '+data.rank,x-10,y,1.5,yellow,1)
+  rect(x-2,y-6,width+4,12,ink)
+  rect(x,y-4,width,8,'#3c351f')
+  rect(x,y-4,width*data.xp/xpGoal(),8,yellow)
 }
 function zone(x,y,w,h,action){buttons.push({x,y,w,h,action})}
 const icons={
@@ -568,7 +583,8 @@ function menu(){
     label(cores?'CORE CLEAR':'BREACH END',left,y,3.3,cores?snow:red)
     label(Math.floor(age)+'S   '+kills+' KILLS',left,y+45,1.8,muted)
     balance(left,y+95,earned)
-    xpBar(left,y+139)
+    xpBar(left-70,y+139,128)
+    label(data.xp+'/'+xpGoal(),left+72,y+139,1.5,muted,-1)
     const advance=()=>{if(cores&&sector<4)sector++}
     action(z,'BREACH',()=>{advance();launch()},true)
     action(z+68,'UPGRADE',()=>show('shop'))
