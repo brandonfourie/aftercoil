@@ -139,18 +139,37 @@ function block(x,y,s){
 function gem(x,y,s=2){
   sprite(['..aaa..','.abbba.','abwwwba','abbbbba','.abbba.','..aaa..'],x,y,s,{a:'#888888',b:silver,w:snow})
 }
-function enemy(x,y,k,flash=false){
-  const r=[8,13,19,34][k]
-  const c=flash?snow:[red,blue,violet,red][k]
+function corners(x,y,r){
+  for(const dx of [-1,1])for(const dy of [-1,1]){
+    const a=Math.round(x+dx*r),b=Math.round(y+dy*r)
+    rect(a-(dx>0?10:0),b-(dy>0?2:0),10,2,snow)
+    rect(a-(dx>0?2:0),b-(dy>0?10:0),2,10,snow)
+  }
+}
+// Each silhouette keeps its outline. Only the interior drains, from the top.
+function enemy(x,y,k,fraction=1,flash=false){
+  const r=[7,13,18,32][k],c=[red,blue,violet,red][k]
   x=Math.round(x);y=Math.round(y)
   halo(x,y,2.7*r,c+'35')
-  const art=[
-    ['...a...','..aaa..','.aaaaa.','aaabaaa','.aaaaa.','..aaa..','...a...'],
-    ['....a....','....a....','...aaa...','...aaa...','..aabaa..','..aabaa..','.aabbbaa.','.aaaaaaa.','aaaaaaaaa'],
-    ['..aaaaa..','.aaaaaaa.','aaabbbaaa','aabbbbbaa','aabbabbaa','aabbbbbaa','aaabbbaaa','.aaaaaaa.','..aaaaa..'],
-    ['a..aaaaa..a','..aaaaaaa..','.aa.....aa.','aa..aaa..aa','aa.aaaaa.aa','aa.aa.aa.aa','aa.aaaaa.aa','aa..aaa..aa','.aa.....aa.','..aaaaaaa..','a..aaaaa..a']
-  ][k]
-  sprite(art,x,y,[2,3,4,6][k],{a:c,b:ink})
+  if(k===0){
+    rect(x-7,y-7,14,14,flash?snow:c)
+    rect(x-5,y-5,10,10,ink)
+    rect(x-5,y+5-10*fraction,10,10*fraction,c)
+    return
+  }
+  ctx.save();ctx.translate(x,y)
+  const path=k===1?[-13,12,-13,9,-10,9,-10,4,-7,4,-7,-2,-4,-2,-4,-8,-1,-8,-1,-12,1,-12,1,-8,4,-8,4,-2,7,-2,7,4,10,4,10,9,13,9,13,12]:
+    k===2?[-8,-17,8,-17,8,-14,14,-14,14,-8,17,-8,17,8,14,8,14,14,8,14,8,17,-8,17,-8,14,-14,14,-14,8,-17,8,-17,-8,-14,-8,-14,-14,-8,-14]:
+    [-30,-15,-15,-30,15,-30,30,-15,30,15,15,30,-15,30,-30,15]
+  poly(path,ink,flash?snow:c,2)
+  ctx.clip()
+  rect(-r,r-2-(2*r-4)*fraction,2*r,(2*r-4)*fraction,c)
+  if(k===2)square(0,0,7,ink,7)
+  if(k===3){
+    square(0,0,16,ink,4)
+    rect(-6,-6,12,12,ink)
+  }
+  ctx.restore()
 }
 function square(x,y,r,c,w=2){
   r=Math.round(r)

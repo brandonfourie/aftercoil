@@ -1,7 +1,7 @@
 let $=W/2
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const upgrades=[
-  ['POWER',-1,8,12],
+  ['POWER',-1,6,12],
   ['SPEED',6,7,15],
   ['RANGE',7,6,10],
   ['HULL',6,5,18],
@@ -39,7 +39,7 @@ function buy(i){
 let player,age,foes,shots,fx,spawnIn,earned,kills,boss,shake,pulseIn,drag=null
 function stats(level=data.level){
   const [d,f,r,h,z,b]=level
-  return [1+d,+(2+f*.6).toFixed(1),65+r*9,3+h,z,b,level[6],level[7]]
+  return [3+d,+(2+f*.6).toFixed(1),65+r*9,3+h,z,b,level[6],level[7]]
 }
 function launch(){
   const [damage,rate,r,hp,links,blades]=stats()
@@ -47,16 +47,15 @@ function launch(){
   age=earned=kills=shake=pulseIn=0;spawnIn=.5;boss=null
   shots=[];fx=[];foes=[]
   show('run');beep(790,.3,'sawtooth')
-  for(let i=0;i<8;i++)spawn(i*Math.PI/4,112+i*10,0)
+  for(let i=0;i<8;i++)spawn(i*Math.PI/4)
 }
-function spawn(angle=Math.random()*6.28,d=0,kind=0){
+function spawn(angle=Math.random()*Math.PI*2,kind=0){
   const dx=Math.cos(angle),dy=Math.sin(angle)
-  const centerY=d?H*.6:H*.5
-  if(!d)d=Math.min(($+20)/Math.abs(dx),(H/2+20)/Math.abs(dy))
-  const hp=Math.ceil([1,2,4,65][kind]*(1+sector*.85+sector**2*.25))
-  const m={x:$+dx*d,y:(kind===3?topY+68:centerY+dy*d),kind,hp,max:hp,
-    r:[8,13,19,34][kind],speed:[48,65,29,30][kind]*(1+sector*.12),cool:1.3,hit:0,blade:0}
-  if(kind===3)m.x=$
+  const r=[7,13,18,32][kind]
+  const d=Math.min(($+r+1)/Math.abs(dx),(H/2+r+1)/Math.abs(dy))
+  const hp=Math.ceil([10,18,28,160][kind]*(1+sector*.28+sector**2*.025))
+  const m={x:$+dx*d,y:H/2+dy*d,kind,hp,max:hp,r,
+    speed:[29,35,27,23][kind]*(1+sector*.09),cool:1.3,hit:0,blade:0}
   foes.push(m);return m
 }
 function sparks(p,c,n=8){
@@ -81,7 +80,7 @@ function hit(m,amount){
     return
   }
   wave(m,m.r+15,m.kind===1?blue:m.kind===2?violet:snow)
-  m.hp-=amount;m.hit=.08
+  m.hp=Math.max(0,m.hp-amount);m.hit=.08
   if(m.hp<=0){
     const value=[1,2,4,38][m.kind]*(sector+1)
     kills++;earned+=value;data.cash+=value
@@ -126,13 +125,13 @@ function update(dt){
   age+=dt;shake=Math.max(0,shake-dt)
   const p=player
   p.safe-=dt;spawnIn-=dt;pulseIn-=dt
-  if(age>=30&&!boss){boss=spawn(0,1,3);beep(75,.6,'sawtooth')}
+  if(age>=30&&!boss){boss=spawn(-Math.PI/2,3);beep(75,.6,'sawtooth')}
   if(spawnIn<=0){
-    if(!boss&&foes.length<22)spawn()
+    if(!boss&&foes.length<16&&age>5)spawn()
     let kind=age>15&&Math.random()<.22?2:age>6&&Math.random()<.34?1:0
     // A single shielded scout of each type can follow the player.
     if(shielded({kind})&&foes.some(m=>m.kind===kind))kind=0
-    spawn(undefined,0,kind)
+    spawn(undefined,kind)
     spawnIn=boss?1.35:Math.max(.26,.62-sector*.055-age*.009)
   }
   fx=fx.filter(f=>(f.life-=dt)>0)
@@ -143,10 +142,12 @@ function update(dt){
     m.blocked=Math.max(0,(m.blocked||0)-dt);m.hit-=dt;m.blade-=dt;m.cool-=dt;m.linked=false
     if(m.hp<=0)continue
     const angle=Math.atan2(p.y-m.y,p.x-m.x)
-    if(m.kind!==2||dist(m,p)>155){
-      m.x+=Math.cos(angle)*m.speed*dt;m.y+=Math.sin(angle)*m.speed*dt
-    }
-    if(m.kind>=2&&m.cool<=0){
+    const distance=dist(m,p)
+    const stride=(m.speed+clamp((distance-p.r-18)*.7,0,80))*dt
+    // Ranged enemies strafe once they reach firing distance.
+    const heading=m.kind===2&&distance<150?angle+Math.PI/2:angle
+    m.x+=Math.cos(heading)*stride;m.y+=Math.sin(heading)*stride
+    if(m.kind>=2&&m.cool<=0&&m.x>0&&m.x<W&&m.y>0&&m.y<H){
       const n=m===boss?10:1
       for(let i=0;i<n;i++){
         const a=angle+i*6.283/n
@@ -155,12 +156,12 @@ function update(dt){
       m.cool=m===boss?1.65-sector*.13:3
     }
     if(m.blade<=0&&orbs.some(o=>dist(o,m)<m.r+8)){hit(m,p.damage);m.blade=.28}
-    if(m.hp>0&&dist(m,p)<m.r+8)hurt()
+    if(m.hp>0&&dist(m,p)<m.r+10)hurt()
   }
   foes=foes.filter(m=>m.hp>0)
   shots=shots.filter(s=>{
     s.x+=s.vx*dt;s.y+=s.vy*dt
-    if(dist(s,p)<12){hurt();return false}
+    if(dist(s,p)<14){hurt();return false}
     return (s.life-=dt)>0&&s.x>0&&s.x<W&&s.y>0&&s.y<H
   })
   if(boss&&boss.hp<=0)finish(true)
@@ -171,6 +172,7 @@ function field(){
   ctx.save()
   if(data.shake&&shake)ctx.translate(Math.sin(age*92)*shake*14,Math.cos(age*99)*shake*14)
   const p=player
+  corners(p.x,p.y,p.r)
   for(const f of fx){
     ctx.globalAlpha=Math.min(1,f.life*4)
     if(f.line)poly(f.line,null,f.c,3)
@@ -183,21 +185,17 @@ function field(){
   }
   ctx.globalAlpha=1
   for(const m of foes){
-    enemy(m.x,m.y,m.kind,m.hit>0)
+    enemy(m.x,m.y,m.kind,m.hp/m.max,m.hit>0)
     if(shielded(m)){
       const c=m.kind===1?blue:violet
       sprite(['.aaa.','a...a','aaaaa','aa.aa','aaaaa'],m.x,m.y-m.r-8,2,{a:c})
       if(m.blocked)square(m.x,m.y,m.r+4,c)
     }
-    if(m===boss){
-      rect(m.x-32,m.y-43,64,4,'#572236')
-      rect(m.x-32,m.y-43,64*m.hp/m.max,4,red)
-    }
   }
   for(const s of shots){rect(s.x-4,s.y-4,8,8,red);rect(s.x-2,s.y-2,4,4,snow)}
   for(const o of blades())star(o.x,o.y,11,silver)
   if(p.safe>0)ctx.globalAlpha=.78+.22*Math.sin(age*20)
-  block(p.x,p.y,9)
+  block(p.x,p.y,10)
   ctx.globalAlpha=1
   for(let i=0;i<p.hp;i++)rect(p.x+i*5-p.hp*2.5,p.y+15,4,3,p.hp===1?red:snow)
   ctx.restore()
@@ -232,6 +230,7 @@ function home(){
   ctx.globalAlpha=(1-a)*.85
   square(x,y,21+80*Math.sqrt(a),accent,3)
   ctx.globalAlpha=1
+  corners(x,y,79)
   block(x,y,18)
   for(const [dx,dy,k] of [[58,-36,0],[304,-55,1],[86,55,2],[336,37,0]]){
     enemy(x+(dx-195)*(wide?.8:1)+Math.cos(time+dx)*5,y+dy+Math.sin(time+dx)*9,k)
