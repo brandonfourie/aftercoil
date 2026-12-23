@@ -1,0 +1,55 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const {readFileSync}=require('node:fs')
+const vm=require('node:vm')
+function setup(){
+  const context=vm.createContext({
+    window:{},document:{},screenCanvas:{setPointerCapture(){}},
+    point:e=>e,localStorage:{},requestAnimationFrame(){},
+    H:844,W:390,topY:50,bottomY:810,pink:'pink',ice:'ice',gold:'gold'
+  })
+  const run=code=>vm.runInContext(code,context)
+  run(readFileSync('Game/game.js','utf8'))
+  return run
+}
+test('pulses reward a kill once and purchases survive a restart',()=>{
+  const run=setup()
+  run('launch();foes=[];let enemy=spawn(0,1,0);enemy.y=player.y;pulse();pulse()')
+  assert.equal(run('data.cash'),1)
+  run('buy(0)')
+  assert.equal(run('stats()[0]'),1)
+  run('data.cash=12;buy(0);launch()')
+  assert.equal(run('player.damage'),2)
+  assert.equal(run('JSON.parse(localStorage.aftercoil).cash'),0)
+  run('data.cash=1e6;for(let i=0;i<20;i++)buy(0)')
+  assert.equal(run('player.damage===2&&data.level[0]===8'),true)
+})
+test('relative touch, clamping, two-finger pause, and resume',()=>{
+  const run=setup()
+  run('launch();screenCanvas.onpointerdown({pointerId:1,x:60,y:100});screenCanvas.onpointermove({pointerId:1,x:100,y:120})')
+  assert.equal(run('player.x'),245)
+  run('move({x:-10,y:920});screenCanvas.onpointerdown({pointerId:2,x:50,y:120})')
+  assert.equal(run('player.x'),15)
+  assert.equal(run('mode'),'pause')
+  run('show("run");window.onblur()')
+  assert.equal(run('mode'),'pause')
+})
+test('boss arrival and all sector unlocks are bounded',()=>{
+  const run=setup()
+  run(`for(sector=0;sector<5;sector++){
+    launch();player.safe=60
+    for(let frame=0;frame<1810;frame++)update(1/60)
+    if(!boss)throw Error('no core')
+    hit(boss,9999);update(.01)
+    if(mode!=='win'||data.unlocked!==Math.min(4,sector+1))throw Error('bad unlock')
+  }`)
+  assert.equal(run('JSON.parse(localStorage.aftercoil).unlocked'),4)
+})
+test('damage cooldown protects hull and loss preserves chips',()=>{
+  const run=setup()
+  run('launch();player.safe=0;hurt();hurt()')
+  assert.equal(run('player.hp'),2)
+  run('player.hp=0;update(.01)')
+  assert.equal(run('mode'),'loss')
+  assert.equal(run('data.unlocked'),0)
+})
