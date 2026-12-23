@@ -4,7 +4,7 @@ An offline portrait and landscape arcade game for iPhone (iOS 16+). Move the gra
 
 - Drag anywhere to steer. Options offers direct touch, CRT, sound and shake toggles.
 - Tap with two fingers to pause. The bar under the block is health. Firing drains one point every five seconds, so your first breach lasts up to 15 seconds. Hits shorten it.
-- Floating corners show the automatic pulse area. Starting pulses deal 3 damage. Standard red squares have 10 HP, shown by the remaining red fill.
+- Floating corners show the automatic pulse area. Starting pulses deal 3 damage. The opening wave has six red squares. Larger blue squares enter after 10 seconds and purple squares after 15. Standard red squares have 10 HP, shown by the remaining red fill.
 - Move over matching red, blue or purple squares to bank them. Drops expire after eight seconds and blink during the final two. Standing still never collects them.
 - Stay alive to earn XP. Each level automatically banks one yellow square. XP and currency persist across breaches.
 - When health runs out, the results show what you collected this round. Choose Upgrade to spend your balance, or Breach to start again. Destroying a core unlocks the next sector and lets the current run continue.
@@ -15,9 +15,9 @@ Select a node and tap its price. A yellow dot marks an affordable upgrade. Power
 
 | Path | Effect |
 | --- | --- |
-| Pierce → Speed → Surge → Critical | Hit blue triangles, fire faster, deal extra damage while moving and unlock double-damage pulses. |
+| Pierce → Speed → Surge → Critical | Hit blue squares, fire faster, deal extra damage while moving and unlock double-damage pulses. |
 | Pierce → Health → Armor → Siphon | Add five seconds of health per rank, reduce incoming damage by up to 60%, then heal by collecting drops. |
-| Phase → Range → Blast → Nova | Hit purple rings, enlarge the square, detonate defeated enemies, then periodically double the pulse radius and clear nearby shots. |
+| Phase → Range → Blast → Nova | Hit purple squares, enlarge the square, detonate defeated enemies, then periodically double the pulse radius and clear nearby shots. |
 | Phase → Chain → Orbit → Salvage | Link attacks, add orbiting blades and extend drop lifetime. |
 
 A padlock marks enemies that require an attack unlock. Previous single-currency saves carry over as red squares.

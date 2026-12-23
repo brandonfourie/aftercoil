@@ -144,29 +144,15 @@ function corners(x,y,r){
   }
 }
 // Each silhouette keeps its outline. Only the interior drains, from the top.
-function enemy(x,y,k,fraction=1,flash=false){
-  const r=[7,13,18,32][k],c=[red,blue,violet,red][k]
+function enemy(x,y,k,fraction=1,flash=false,r=[7,13,18,32][k]){
+  const c=[red,blue,violet,red][k],inside=r-(k===3?4:2)
   x=Math.round(x);y=Math.round(y)
   halo(x,y,2.7*r,c+'35')
-  if(k===0){
-    rect(x-7,y-7,14,14,flash?snow:c)
-    rect(x-5,y-5,10,10,ink)
-    rect(x-5,y+5-10*fraction,10,10*fraction,c)
-    return
-  }
-  ctx.save();ctx.translate(x,y)
-  const path=k===1?[-13,12,-13,9,-10,9,-10,4,-7,4,-7,-2,-4,-2,-4,-8,-1,-8,-1,-12,1,-12,1,-8,4,-8,4,-2,7,-2,7,4,10,4,10,9,13,9,13,12]:
-    k===2?[-8,-17,8,-17,8,-14,14,-14,14,-8,17,-8,17,8,14,8,14,14,8,14,8,17,-8,17,-8,14,-14,14,-14,8,-17,8,-17,-8,-14,-8,-14,-14,-8,-14]:
-    [-30,-15,-15,-30,15,-30,30,-15,30,15,15,30,-15,30,-30,15]
-  poly(path,ink,flash?snow:c,2)
-  ctx.clip()
-  rect(-r,r-2-(2*r-4)*fraction,2*r,(2*r-4)*fraction,c)
-  if(k===2)square(0,0,7,ink,7)
-  if(k===3){
-    square(0,0,16,ink,4)
-    rect(-6,-6,12,12,ink)
-  }
-  ctx.restore()
+  rect(x-r,y-r,2*r,2*r,flash?snow:c)
+  rect(x-inside,y-inside,2*inside,2*inside,ink)
+  const fill=2*inside*fraction
+  rect(x-inside,y+inside-fill,2*inside,fill,c)
+  if(k===3)square(x,y,r-7,snow,1)
 }
 function square(x,y,r,c,w=2){
   r=Math.round(r)

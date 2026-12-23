@@ -1,0 +1,64 @@
+name: Refresh game in unsigned IPA
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful native Build iPhone IPA run from main
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check native inputs against a successful main build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          base=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -er '
+            select(.path == ".github/workflows/ipa.yml" and .head_branch == "main" and .conclusion == "success")
+            | .head_sha')
+          git merge-base --is-ancestor "$base" HEAD
+          git diff --exit-code "$base" HEAD -- App .github/workflows/ipa.yml
+          diff <(git show "$base:project.yml" | grep -v 'MARKETING_VERSION:') <(grep -v 'MARKETING_VERSION:' project.yml)
+      - name: Test current game
+        run: node --test Tests/*.test.js
+      - uses: actions/download-artifact@v5
+        with:
+          name: Aftercoil-iOS
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+      - name: Replace bundled game, set version and verify package
+        run: |
+          unzip -q Aftercoil-unsigned.ipa
+          app=Payload/Aftercoil.app
+          test -x "$app/Aftercoil"
+          test ! -e "$app/_CodeSignature"
+          cp Game/* "$app/Game/"
+          diff -r Game "$app/Game"
+          python3 - <<'PY'
+          import os, pathlib, plistlib, re
+          path = pathlib.Path('Payload/Aftercoil.app/Info.plist')
+          info = plistlib.loads(path.read_bytes())
+          assert info['CFBundleIdentifier'] == 'io.github.brandonfourie.aftercoil'
+          info['CFBundleShortVersionString'] = re.search(r'MARKETING_VERSION: "([0-9.]+)"', pathlib.Path('project.yml').read_text())[1]
+          info['CFBundleVersion'] = os.environ['GITHUB_RUN_ID']
+          path.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
+          PY
+          mkdir output
+          zip -qry output/Aftercoil-unsigned.ipa Payload
+          unzip -t output/Aftercoil-unsigned.ipa
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Aftercoil-iOS
+          path: output/Aftercoil-unsigned.ipa
+          if-no-files-found: error

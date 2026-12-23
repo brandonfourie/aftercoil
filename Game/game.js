@@ -71,7 +71,7 @@ function buy(i){
   data.level[i]++;save();beep(1160,.22)
 }
 let player,age,foes,shots,fx,spawnIn,earned,kills,boss,shake,pulseIn,drag=null
-let drops,blasts,cores,nextCore,rankFlash
+let drops,blasts,cores,nextCore,rankFlash,nextBlue,nextPurple
 function stats(level=data.level){
   const [d,f,r,h,z,b,pierce,phase,surge,armor,blast,crit,siphon,nova,salvage]=level
   return [2+d,+(2+f*.6).toFixed(1),32+r*6,3+h,z,b,pierce,phase,surge,armor*6,
@@ -123,11 +123,11 @@ function launch(){
   const [damage,rate,r,hp,links,blades,,,surge,armor,blast,crit,siphon,nova,dropLife]=stats()
   player={x:$,y:H*.6,hp,maxHP:hp,r,damage,rate,links,blades,safe:1,
     surge,armor,blast,crit,siphon,nova,dropLife,harvest:0,pulses:0,moving:0}
-  age=kills=shake=pulseIn=rankFlash=cores=0;spawnIn=.5;boss=null;nextCore=30
+  age=kills=shake=pulseIn=rankFlash=cores=0;spawnIn=.75;boss=null;nextCore=30;nextBlue=10;nextPurple=15
   earned=emptyWallet();drops=[];blasts=[]
   shots=[];fx=[];foes=[]
   show('run');beep(790,.3,'sawtooth')
-  for(let i=0;i<8;i++)spawn(i*Math.PI/4)
+  for(let i=0;i<6;i++)spawn(i*Math.PI/3)
 }
 function spawn(angle=Math.random()*Math.PI*2,kind=0){
   const dx=Math.cos(angle),dy=Math.sin(angle)
@@ -228,13 +228,19 @@ function update(dt){
   detonate()
   p.safe-=dt;spawnIn-=dt;pulseIn-=dt
   if(age>=nextCore&&!boss){boss=spawn(-Math.PI/2,3);beep(75,.6,'sawtooth')}
+  // Separate timers keep the first ten seconds free of shielded enemies.
+  if(age+1e-8>=nextBlue){
+    if(!shielded({kind:1})||!foes.some(m=>m.kind===1))spawn(undefined,1)
+    nextBlue+=Math.max(2.5,4.5-sector*.4)
+  }
+  if(age+1e-8>=nextPurple){
+    if(!shielded({kind:2})||!foes.some(m=>m.kind===2))spawn(undefined,2)
+    nextPurple+=Math.max(4,7-sector*.6)
+  }
   if(spawnIn<=0){
-    if(!boss&&foes.length<16&&age>5)spawn()
-    let kind=age>9&&Math.random()<.22?2:age>4&&Math.random()<.34?1:0
-    // A single shielded scout of each type can follow the player.
-    if(shielded({kind})&&foes.some(m=>m.kind===kind))kind=0
-    spawn(undefined,kind)
-    spawnIn=boss?1.35:Math.max(.26,.62-sector*.055-age*.009)
+    if(foes.length<18)spawn()
+    if(!boss&&foes.length<12&&age>6&&Math.random()<.65)spawn()
+    spawnIn=boss?1.7:Math.max(.38,.72-sector*.045-age*.009)
   }
   fx=fx.filter(f=>(f.life-=dt)>0)
   for(const f of fx)if(f.vx!==undefined){f.x+=f.vx*dt;f.y+=f.vy*dt}
@@ -259,7 +265,7 @@ function update(dt){
       m.cool=m===boss?1.65-sector*.13:3
     }
     if(m.blade<=0&&orbs.some(o=>dist(o,m)<m.r+8)){hit(m,p.damage);m.blade=.28}
-    if(m.hp>0&&dist(m,p)<m.r+bodySize)hurt()
+    if(m.hp>0&&Math.max(Math.abs(m.x-p.x),Math.abs(m.y-p.y))<m.r+bodySize)hurt()
   }
   foes=foes.filter(m=>m.hp>0)
   shots=shots.filter(s=>{
@@ -422,7 +428,7 @@ function shop(){
     const r=gap<65?21:25
     rect(x-r,y-r,r*2,r*2,active?snow:owned?accent:'#565656')
     rect(x-r+3,y-r+3,2*r-6,2*r-6,active?'#4e151b':'#101010')
-    if(i===6||i===7)enemy(x,y,i-5)
+    if(i===6||i===7)enemy(x,y,i-5,1,false,i===6?10:13)
     else sprite(symbols[i],x,y,3,{A:active?snow:owned?accent:silver})
     if(canBuy(i))rect(x+r-6,y-r-2,8,8,yellow)
     zone(x-32,y-gap/2,64,gap,()=>selected=i)
