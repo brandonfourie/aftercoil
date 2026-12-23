@@ -3,7 +3,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), dist=(a,b)=>Math.hypot(a.x-b.x,a
 // Name, prerequisite, max rank, base cost, currency, yellow cost, stat label.
 const upgrades=[
   ['POWER',-1,50,2,0,0,'DAMAGE'],
-  ['SPEED',6,7,6,0,0,'PULSES/S'],
+  ['SPEED',6,7,6,0,0,'PULSE SEC'],
   ['RANGE',7,6,6,0,0,'RADIUS'],
   ['HEALTH',6,12,4,0,0,'HEALTH'],
   ['CHAIN',7,4,3,2,0,'TARGETS'],
@@ -75,7 +75,7 @@ let player,age,foes,shots,fx,spawnIn,earned,kills,boss,shake,pulseIn,drag=null
 let drops,blasts,cores,nextCore,rankFlash,nextBlue,nextPurple,emptyTime
 function stats(level=data.level){
   const [d,f,r,h,z,b,pierce,phase,surge,armor,blast,crit,siphon,nova,salvage]=level
-  return [2+d,+(2+f*.6).toFixed(1),32+r*6,3+h,z,b,pierce,phase,surge,armor*6,
+  return [2+d,(18-f)/10,32+r*6,3+h,z,b,pierce,phase,surge,armor*6,
     blast?32+blast*12:0,crit*10,siphon?16-siphon*2:0,nova?10-nova:0,10+salvage*3,100+20*level[15]]
 }
 function xpGoal(){return Math.min(24,6+(data.rank-1)*2)}
@@ -121,10 +121,10 @@ function collect(from,to){
   if(count){save();beep(850,.085,'triangle',.12)}
 }
 function launch(){
-  const [damage,rate,r,hp,links,blades,,,surge,armor,blast,crit,siphon,nova,dropLife,spawnRate]=stats()
-  player={x:$,y:H*.6,hp,maxHP:hp,r,damage,rate,links,blades,safe:2,spawnRate,
+  const [damage,interval,r,hp,links,blades,,,surge,armor,blast,crit,siphon,nova,dropLife,spawnRate]=stats()
+  player={x:$,y:H*.6,hp,maxHP:hp,r,damage,interval,links,blades,safe:2,spawnRate,
     surge,armor,blast,crit,siphon,nova,dropLife,harvest:0,pulses:0,moving:0}
-  age=kills=shake=rankFlash=cores=0; pulseIn=1/rate
+  age=kills=shake=rankFlash=cores=0; pulseIn=interval
   emptyTime=0;spawnIn=spawnInterval();boss=null;nextCore=30;nextBlue=10+Math.random()*10;nextPurple=40
   earned=emptyWallet();drops=[];blasts=[]
   shots=[];fx=[];foes=[]
@@ -190,7 +190,7 @@ function sparks(p,c,n=8){
   }
 }
 function wave(p,r,c,attack=false){
-  const duration=attack?Math.min(.32,.92/player.rate):.16
+  const duration=attack?Math.min(.32,.92*player.interval):.16
   fx.push({x:p.x,y:p.y,r,c,life:duration,duration,attack})
 }
 function inRange(m,p){
@@ -303,7 +303,7 @@ function update(dt){
   }
   fx=fx.filter(f=>(f.life-=dt)>0)
   for(const f of fx)if(f.vx!==undefined){f.x+=f.vx*dt;f.y+=f.vy*dt}
-  if(pulseIn<=1e-8){pulseIn+=1/p.rate;pulse()}
+  if(pulseIn<=1e-8){pulseIn+=p.interval;pulse()}
   const orbs=blades()
   for(const m of foes){
     m.blocked=Math.max(0,(m.blocked||0)-dt);m.hit-=dt;m.blade-=dt;m.cool-=dt;m.linked=false
@@ -337,7 +337,7 @@ function update(dt){
   else if(Math.floor(age)!==Math.floor(age-dt))save()
 }
 function chargeRadius(p){
-  const progress=clamp(1-pulseIn*p.rate,0,1)
+  const progress=clamp(1-pulseIn/p.interval,0,1)
   return bodySize+(p.r-bodySize)*progress
 }
 function field(){

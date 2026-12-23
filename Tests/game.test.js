@@ -248,12 +248,12 @@ test('charge expands from body to corners on the firing clock at every speed',()
   for(let rank=0;rank<=7;rank++){
     run('data.level[1]='+rank+';data.level[2]='+Math.min(rank,6)+';launch()')
     assert.ok(run('Math.abs(chargeRadius(player)-18)<1e-8'))
-    run('for(let i=0;i<10;i++)update(1/player.rate/20)')
+    run('for(let i=0;i<10;i++)update(player.interval/20)')
     assert.ok(run('Math.abs(chargeRadius(player)-(18+player.r)/2)<1e-8'))
-    run('for(let i=0;i<9;i++)update(1/player.rate/20)')
+    run('for(let i=0;i<9;i++)update(player.interval/20)')
     assert.equal(run('player.pulses'),0)
     assert.ok(run('chargeRadius(player)>player.r-3'))
-    run('update(1/player.rate/20)')
+    run('update(player.interval/20)')
     assert.equal(run('player.pulses'),1)
     assert.ok(run('Math.abs(chargeRadius(player)-18)<1e-8'))
     assert.ok(run('fx.some(f=>f.attack&&f.r===player.r)'))
@@ -273,4 +273,18 @@ test('a special arrival cancels a pending empty-field replacement',()=>{
   const run=setup()
   run('launch();foes=[];nextBlue=2;for(let i=0;i<150;i++)update(1/60)')
   assert.ok(run('foes.length===1&&foes[0].kind===1&&emptyTime===0'))
+})
+test('base pulses fire every 1.8 seconds and Speed cuts 0.1 seconds per rank',()=>{
+  const run=setup()
+  run('launch();foes=[];spawnIn=100;nextBlue=100')
+  for(let pulse=1;pulse<=10;pulse++){
+    run('for(let i=0;i<107;i++)update(1/60)')
+    assert.equal(run('player.pulses'),pulse-1)
+    run('update(1/60)')
+    assert.equal(run('player.pulses'),pulse)
+  }
+  for(let rank=1;rank<=7;rank++){
+    run('data.level[1]='+rank+';launch()')
+    assert.equal(run('player.interval'),(18-rank)/10)
+  }
 })
